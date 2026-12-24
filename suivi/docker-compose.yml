@@ -46,6 +46,8 @@ services:
       - traefik.http.services.zion-suivi.loadbalancer.server.port=8080
 volumes:
   donnees:
+    external: true # créé une fois avec « docker volume create zion-suivi_donnees » : supprimer le projet n'efface pas les données
+    name: zion-suivi_donnees
 networks:
   web:
     external: true

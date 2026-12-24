@@ -50,7 +50,7 @@ function take(m) {
       if (pid) { run('UPDATE players SET last=MAX(last,?), name=?, city=?, fps=?, q=? WHERE pid=?', ts, str(e.name, 16), str(e.city, 20), num(e.fps, 0, 240), str(e.q, 8), pid); prog(pid, e); }
     } else if (e.k === 'mission' && u && id) run('INSERT OR IGNORE INTO missions VALUES(?,?,?,?,?,?,?)', u, ts, pid, sid, id, title, e.ok ? 1 : 0);
     else if (e.k === 'mood' && u && id) run('INSERT INTO moods VALUES(?,?,?,?,?,?,?) ON CONFLICT(u) DO UPDATE SET why=excluded.why', u, ts, pid, id, title, Math.round(num(e.m, 1, 3)), str(e.why, 60));
-    else if (e.k === 'review' && u) run('INSERT OR IGNORE INTO reviews VALUES(?,?,?,?,?,?,?,?,?,?,?,0)', u, ts, pid, str(e.name, 16), s.country, s.dev, Math.round(num(e.stars, 1, 5)), JSON.stringify((Array.isArray(e.tags) ? e.tags : []).slice(0, 8).map(t => str(t, 40)).filter(Boolean)), str(e.txt, 1000), str(e.contact, 80), Math.round(num(e.sec, 0, 1e8)));
+    else if (e.k === 'review' && u) run('INSERT OR IGNORE INTO reviews VALUES(?,?,?,?,?,?,?,?,?,?,?,0)', u, ts, pid, str(e.name, 16), s.country, s.dev, Math.round(num(e.stars, 1, 5)), JSON.stringify((Array.isArray(e.tags) ? e.tags : []).slice(0, 14).map(t => str(t, 40)).filter(Boolean)), str(e.txt, 1000), str(e.contact, 80), Math.round(num(e.sec, 0, 1e8)));
   }
 }
 const prog = (pid, e) => run('UPDATE players SET done=MAX(done,?), grade=?, stars=? WHERE pid=?', Math.round(num(e.done, 0, 999)), Math.round(num(e.grade, 0, 9)), num(e.lum, 0, 5), pid);
@@ -77,10 +77,10 @@ function stats(d) {
     missions: all('SELECT m.id, MAX(m.title) title, COUNT(*) n, SUM(ok) ok, (SELECT AVG(m) FROM moods o WHERE o.id=m.id AND o.ts>=?) mood, (SELECT COUNT(*) FROM moods o WHERE o.id=m.id AND o.ts>=?) votes FROM missions m WHERE ts>=? GROUP BY m.id ORDER BY n DESC LIMIT 40', a, a, a),
   };
 }
-function tags(a) { const c = {}; for (const r of all('SELECT stars, tags FROM reviews WHERE ts>=?', a)) for (const t of JSON.parse(r.tags || '[]')) { const up = r.stars >= 4, k = up + t; c[k] ||= { k: t, n: 0, up }; c[k].n++; } return Object.values(c).sort((x, y) => y.n - x.n).slice(0, 14); }
+function tags(a) { const c = {}; for (const r of all('SELECT stars, tags FROM reviews WHERE ts>=?', a)) for (const t of JSON.parse(r.tags || '[]')) { const up = r.stars >= 4 && t[0] !== '+', k = up + t; c[k] ||= { k: t.replace(/^\+/, ''), n: 0, up }; c[k].n++; } return Object.values(c).sort((x, y) => y.n - x.n).slice(0, 20); }
 const SORT = { last: 'p.last DESC', first: 'p.first DESC', sec: 'sec DESC', done: 'p.done DESC' }, like = v => `%${str(v, 40).replace(/[\\%_]/g, '\\$&')}%`;
 const players = (s, by, off, n = 50) => all(`SELECT p.*, COALESCE(SUM(s.sec),0) sec, COUNT(CASE WHEN s.played=1 THEN 1 END) plays, (SELECT stars FROM reviews r WHERE r.pid=p.pid ORDER BY ts DESC LIMIT 1) note FROM players p LEFT JOIN sessions s USING(pid) WHERE p.name LIKE ? ESCAPE '\\' GROUP BY p.pid ORDER BY ${SORT[by] || SORT.last} LIMIT ? OFFSET ?`, like(s), n, off);
-const reviews = (f, off, n = 30) => all(`SELECT * FROM reviews WHERE ${f === 'new' ? 'seen=0' : f === 'bad' ? 'stars<=3' : f === 'good' ? 'stars>=4' : '1'} ORDER BY ts DESC LIMIT ? OFFSET ?`, n, off).map(r => ({ ...r, tags: JSON.parse(r.tags || '[]') }));
+const reviews = (f, off, n = 30) => all(`SELECT * FROM reviews WHERE ${f === 'new' ? 'seen=0' : f === 'bad' ? 'stars<=3' : f === 'good' ? 'stars>=4' : '1'} ORDER BY ts DESC LIMIT ? OFFSET ?`, n, off).map(r => ({ ...r, tags: JSON.parse(r.tags || '[]').map(t => (t[0] === '+' ? 'Souhait : ' + t.slice(1) : t)) })) // « + » marque un souhait;
 const cell = v => { let t = String(v ?? ''); if (/^[=+\-@\t]/.test(t)) t = "'" + t; return `"${t.replace(/"/g, '""')}"`; }, date = t => new Date(t).toISOString().slice(0, 16).replace('T', ' ');
 const csv = rows => '\ufeff' + rows.map(r => r.map(cell).join(';')).join('\r\n');
 
