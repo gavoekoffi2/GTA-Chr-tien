@@ -82,7 +82,7 @@ export function signTexture(lines, { w = 512, h = 128, bg = '#124b8a', fg = '#ff
   g.fillStyle = bg; g.fillRect(0, 0, w, h); if (border) { g.strokeStyle = border; g.lineWidth = 6; g.strokeRect(6, 6, w - 12, h - 12); }
   g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
   const arr = Array.isArray(lines) ? lines : [lines], lh = (h - 24) / arr.length;
-  arr.forEach((t, i) => { fit(g, t, w - 40, Math.min(lh * 0.78, i === 0 ? 64 : 44), i === 0 ? 'bold' : 'normal'); g.fillText(t, w / 2, 12 + lh * (i + 0.5)); });
+  arr.forEach((t, i) => { fit(g, t, w - 60, Math.min(lh * 0.78, i === 0 ? 64 : 44), i === 0 ? 'bold' : 'normal'); g.fillText(t, w / 2, 12 + lh * (i + 0.5)); });
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 

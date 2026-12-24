@@ -32,14 +32,14 @@ export function makeIcon(emoji, color = '#f5c542') {
     const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; iconCache[k] = tx;
   }
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: iconCache[k], depthTest: false, fog: false, transparent: true }));
-  s.renderOrder = 10; s.scale.setScalar(2.4); return s;
+  s.renderOrder = 10; s.scale.setScalar(2.4); s.layers.set(1); return s;
 }
 export function scaleIcon(sprite, cam, base = 2.4) { const d = sprite.getWorldPosition(_v).distanceTo(cam.position); sprite.scale.setScalar(Math.max(base, Math.min(14, d * 0.045))); }
 const _v = new THREE.Vector3();
 
 // ---------- bannière façon « mission réussie » ----------
 let banner = null;
-function showBanner(title, sub, gold = true, ms = 3200) {
+export function showBanner(title, sub, gold = true, ms = 3200) {
   if (!banner) { banner = document.createElement('div'); banner.id = 'banner'; document.body.appendChild(banner); }
   banner.className = gold ? 'gold' : 'red'; banner.innerHTML = `<b>${esc(title)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}`; banner.classList.add('show');
   clearTimeout(showBanner.t); showBanner.t = setTimeout(() => banner.classList.remove('show'), ms);
@@ -70,8 +70,8 @@ export class Activities {
 
   setup() {
     const w = this.world, G = this.G; S.records = S.records || {};
-    for (const a of ACTS) {
-      const p = w.pois[a.at]; if (!p) continue; const s = w.roadside(p.x, p.z, 16, -2.2), f = w.freeNear(s.x, s.z, 0.8);
+    for (const a of ACTS.concat(Activities.EPICS || [])) {
+      const p = w.pois[a.at]; if (!p || (a.city && a.city !== w.id)) continue; let f; for (const al of [16, 30, 4, 46, 60]) { const s = w.roadside(p.x + (al > 40 ? 40 : 0), p.z, al, -2.2); f = w.freeNear(s.x, s.z, 0.8); if (!this.spots.some(q => D(q, f) < 8)) break; }
       const mk = makeMarker(new THREE.Color(a.color).getHex()); mk.position.set(f.x, 0, f.z); const ic = makeIcon(a.icon, a.color); ic.position.y = 5.4; mk.add(ic); G.scene.add(mk);
       this.spots.push({ a, x: f.x, z: f.z, mk, ic });
     }
@@ -88,7 +88,7 @@ export class Activities {
   recText(a) { const r = S.records[a.id]; if (r === undefined) return t('none'); return a.rec === 'time' ? tm(r) : String(r); }
 
   async open(spot) {
-    const a = spot.a, G = this.G;
+    const a = spot.a, G = this.G, lk = a.lock && a.lock(G); if (lk) { await ui.modal(`<div class="badge" style="font-size:54px">${a.icon}</div><h2>${esc(L(a.name))}</h2><p>${esc(L(a.desc))}</p><p style="color:#f5c542">🔒 ${esc(L(lk))}</p>`, [t('later')]); return; }
     const k = await ui.modal(`<div class="badge" style="font-size:54px">${a.icon}</div><h2>${esc(L(a.name))}</h2><p>${esc(L(a.desc))}</p><div class="rewards"><span>🏆 ${t('best')} : ${this.recText(a)}</span><span>🪙 ${t('reward')} : ${esc(L(a.reward))}</span></div>`, [t('start'), t('later')]);
     if (k !== 0 || this.active || G.missions.active) return;
     G.eco.endJob(true); this.run(a, spot);

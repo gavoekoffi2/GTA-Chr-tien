@@ -32,6 +32,7 @@ export function save() {
 }
 export function reset() {
   const keep = { lang: S.lang, settings: S.settings, radio: S.radio };
+  for (const k of Object.keys(S)) delete S[k];
   Object.assign(S, fresh(), keep);
   save();
 }

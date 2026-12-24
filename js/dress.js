@@ -1,9 +1,10 @@
 // Tenues d'Afrique de l'Ouest : pagnes wax dessinés ici, foulards noués, bassines portées sur la tête.
 import * as THREE from 'three';
+import { filmLight } from './surface.js';
 import { applyOutfit, TOPS, BOTTOMS, waxCanvas } from './characters.js';
 
 const V = THREE.Vector3, mats = {};
-const waxMat = k => { if (mats[k]) return mats[k]; const t = new THREE.CanvasTexture(waxCanvas(k)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return mats[k] = new THREE.MeshStandardMaterial({ map: t, roughness: 0.82, side: THREE.DoubleSide }); };
+const waxMat = k => { if (mats[k]) return mats[k]; const t = new THREE.CanvasTexture(waxCanvas(k)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return mats[k] = filmLight(new THREE.MeshStandardMaterial({ map: t, roughness: 0.82, side: THREE.DoubleSide })); };
 function surf(fn, nu, nv, us = 1, vs = 1) { // surface paramétrée fermée en u
   const p = [], uv = [], ix = []; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const q = fn(i / nu, j / nv); p.push(q.x, q.y, q.z); uv.push(i / nu * us, j / nv * vs); }
   for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i, b = a + nu + 1; ix.push(a, b, a + 1, b, b + 1, a + 1); }

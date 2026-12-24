@@ -42,6 +42,20 @@ Comme dans San Andreas, la ville propose des missions de la vie de tous les jour
 - **🎤 Jeux publics** sur la place de l'Indépendance : le Grand Jeu Biblique (quitte ou double jusqu'à 16 000 F), l'exercice de l'épée (Ancien ou Nouveau Testament ?) et le verset à trous.
 - **🛒 Boutique Bon Berger** (marché) : casque, moteur révisé, grand réservoir, smartphone avec appli de courses, sono de louange, permis, Bible d'étude, guitare, chambre ; **investissements** qui rapportent chaque matin (kiosque tenu par une veuve, moto confiée à un jeune, poulailler) ; et des dons (parrainer un orphelin, offrir des Bibles).
 
+## Nouveautés de la version 3 : une ville qui respire
+
+- **☀ La Lumière sur la ville** : au lieu d'étoiles de recherche, cinq étoiles de Lumière montent quand on fait le bien. Chaque quartier s'éclaire sur la carte ; à 100 %, il est transformé (fête, feu d'artifice).
+- **🌧 La Grande Pluie** : le quartier de l'orphelinat est inondé. On ramène les personnes bloquées à l'abri, deux par deux… et on décide s'il faut retourner chercher celui qui a volé l'orphelinat.
+- **🎆 La Nuit de la Lumière** : préparer puis vivre un grand concert de louange au pied du Monument de l'Indépendance, avec chorale, foule aux bougies, projecteurs et feux d'artifice.
+- **🤝 Un compagnon** (Élie ou Grâce) : il marche avec toi, monte derrière sur ta moto, se confie, blague et prie avec toi.
+- **📱 Un vrai téléphone** : missions, carte, Bible, défis du jour, fil « Voisins » (prier pour un voisin et recevoir des nouvelles le lendemain), appareil photo, projets, musique, zémidjan, tailleur.
+- **🔥 Défis du jour, série et 12 trophées**, avec un jour de grâce et un rappel de pause : le jeu donne envie de revenir sans enfermer.
+- **🧱 Projets du quartier** : forage de l'orphelinat, aire de jeux, bibliothèque, cuisine solidaire. On donne de l'argent ou ses bras, et le lieu se construit vraiment, en trois étapes.
+- **🐐 Animaux** : chèvres, poules, coqs, chiens, vaches, oiseaux… et une brebis perdue à retrouver.
+- **📷 Mode photo** avec filtres, poses et versets ; **🗺 grande carte** plein écran avec itinéraire.
+- **🎬 Mise en scène de cinéma** : film d'ouverture, dialogues filmés, narration et animateurs radio en français d'Afrique de l'Ouest.
+- **Rendu** : matières photo-scannées, relief des façades, végétation, pluie et orage, nuit éclairée, reflets, lumière de plateau sur les visages ; personnages africains en wax et tenues du quotidien.
+
 ## Lancer le jeu
 
 Le jeu est un site statique, sans étape de compilation. Il faut le servir par HTTP :
@@ -65,7 +79,10 @@ Puis ouvrir `http://localhost:8000`. Il peut aussi être publié tel quel sur Gi
 | Changer de radio | R | bouton 📻 |
 | Klaxon | H | bouton 📯 |
 | Travailler comme zémidjan (sur sa moto) | J | bouton 💼 |
-| Menu (missions, Bible, grades, musique, options) | Tab | bouton ☰ |
+| Téléphone (missions, Bible, défis, options) | Tab | bouton 📱 |
+| Grande carte | M | toucher la mini-carte |
+| Mode photo | C | 📱 → Photo |
+| Passer un film | Espace, Entrée ou Échap | bouton ⏩ |
 
 ## Organisation
 
@@ -73,6 +90,11 @@ Puis ouvrir `http://localhost:8000`. Il peut aussi être publié tel quel sur Gi
 - `js/content.js` : versets, grades et missions (texte bilingue)
 - `js/missions.js` : moteur de missions
 - `js/jobs.js` : contrats zémidjan/taxi, comptes du soir, vie spirituelle, jeux publics, boutique
+- `js/light.js`, `js/daily.js`, `js/social.js`, `js/build.js` : Lumière des quartiers, défis et trophées, fil Voisins, projets
+- `js/epic.js` : grandes missions (inondation, concert de nuit)
+- `js/mate.js`, `js/fauna.js` : compagnon, animaux
+- `js/cinema.js`, `js/bigmap.js` : films, dialogues filmés, mode photo, grande carte
+- `js/surface.js`, `js/lighting.js`, `js/fx.js` : matières, lumière, météo et effets
 - `js/main.js` : boucle de jeu, menus, mini-carte
 - `tools/` : scripts qui ont servi à préparer les données (cartes, personnages, animations)
 

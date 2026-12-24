@@ -36,14 +36,16 @@ export class Crowd {
     const q = this.point(p); p.ch.root.position.set(q.x, w.groundY(q.x, q.z), q.z);
   }
   point(p) { const n = this.world.nodes, A = n[p.a], B = n[p.b], u = p.t / p.len, dx = (B.x - A.x) / p.len, dz = (B.z - A.z) / p.len, off = (p.edge.w / 2 + (p.edge.cls <= 3 ? 1.4 : -0.6)) * p.side; return { x: A.x + (B.x - A.x) * u - dz * off, z: A.z + (B.z - A.z) * u + dx * off }; }
-  update(dt, pp) {
+  update(dt, pp, center = pp) {
     const w = this.world;
     for (const p of this.peds) {
-      const pos = p.ch.root.position, dist = Math.abs(pos.x - pp.x) + Math.abs(pos.z - pp.z);
-      if (dist > 190) this.place(p, pp, 70, 150);
+      const pos = p.ch.root.position, dist = Math.abs(pos.x - center.x) + Math.abs(pos.z - center.z);
+      if (dist > 190) { p.goto = null; this.place(p, center, center === pp ? 70 : 12, 150); }
       p.ch.root.visible = dist < 140;
       if (p.pause > 0) { p.pause -= dt; if (p.pause <= 0) { if (p.post) p.actT = 0; else p.ch.play('walk_neutral', 0.3, p.speed / 1.35); } p.ch.update(dt); continue; }
       if (p.post) { p.actT = (p.actT || 0) - dt; if (p.actT <= 0) { p.actT = 4 + Math.random() * 6; p.ch.root.rotation.y = p.face; p.ch.play(['idle_neutral_01', 'idle_look_around_01', 'gestic_talk_neutral_01', 'idle_breathe_01'][Math.random() * 4 | 0], 0.4); } if (dist < 90) p.ch.update(dt); continue; }
+      if (p.goto) { // rejoint un point précis (fête de louange, concert)
+        const g = p.goto, dx = g.x - pos.x, dz = g.z - pos.z, d = Math.hypot(dx, dz); if (d > 0.45) { const s = Math.min(3.1, 1.2 + d * 0.25); pos.x += dx / d * s * dt; pos.z += dz / d * s * dt; w.resolve(pos, 0.25); pos.y = w.groundY(pos.x, pos.z); p.ch.root.rotation.y = Math.atan2(dx, dz); p.ch.play(s > 2.3 ? 'run_neutral' : 'walk_neutral', 0.2, s > 2.3 ? s / 3.2 : s / 1.35); } else { p.ch.root.rotation.y = Math.atan2(g.fx - pos.x, g.fz - pos.z); p.ch.play(g.anim || 'claphands_01', 0.3); } p.ch.update(dt); continue; }
       p.t += p.speed * dt;
       if (p.t >= p.len) { const adj = w.nodes[p.b].adj; let opts = adj.filter(e => e.to !== p.a); if (!opts.length) opts = adj; const e = opts[Math.random() * opts.length | 0]; p.t = 0; p.a = p.b; p.b = e.to; p.edge = e; p.len = this.len(p.a, p.b); }
       const q = this.point(p), k = Math.min(1, dt * 3), ox = pos.x, oz = pos.z;
@@ -93,7 +95,7 @@ export function makeMarker(color = 0xf5c542, beam = true) {
   const d = new THREE.Mesh(diaGeo, new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.2 })); d.scale.y = 1.6; d.position.y = 2.45; g.add(d);
   if (beam) { const b = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ map: beamTex(), color, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })); b.position.y = 2.5; g.add(b);
     const r = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2), new THREE.MeshBasicMaterial({ map: ringTex(), color, transparent: true, opacity: 0.9, depthWrite: false })); r.rotation.x = -Math.PI / 2; r.position.y = 0.09; g.add(r); }
-  g.userData.dia = d; return g;
+  g.traverse(o => o.layers.set(1)); g.userData.dia = d; return g; // calque 1 : masqué pendant les plans filmés et les photos
 }
 export function makeItem(color = 0xf5c542) {
   const g = new THREE.Group();

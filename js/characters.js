@@ -1,5 +1,6 @@
 // Chargement des personnages 3D (avatars Microsoft Rocketbox, licence MIT) et de leurs animations.
 import * as THREE from 'three';
+import { filmLight } from './surface.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
@@ -102,7 +103,7 @@ async function loadBase(id) {
           mat.map = tex(`${base}_opacity.webp`);
           mat.transparent = false; mat.alphaTest = 0.4; mat.side = THREE.DoubleSide;
         } else mat.map = tex(`${base}_${kind}.${hd ? 'webp' : 'jpg'}`);
-        return mat;
+        return filmLight(mat);
       });
       o.material = Array.isArray(o.material) ? out : out[0];
     });

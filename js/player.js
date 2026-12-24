@@ -7,7 +7,7 @@ const DIRS = ['KeyW', 'KeyZ', 'ArrowUp', 'KeyS', 'ArrowDown', 'KeyA', 'KeyQ', 'A
 export class Input {
   constructor(canvas) {
     this.keys = {}; this.move = { x: 0, y: 0 }; this.run = false; this.look = { dx: 0, dy: 0 }; this.pressed = {}; this.zoom = 0;
-    const touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window; this.touch = touch; ui.touch = touch;
+    const touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window; this.touch = touch; ui.touch = touch; document.body.classList.toggle('touch', touch);
     addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; const k = e.code; if (!this.keys[k]) this.pressed[k] = true; this.keys[k] = true; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(k)) e.preventDefault(); });
     addEventListener('keyup', e => { this.keys[e.code] = false; if (DIRS.includes(e.code) && !DIRS.some(d => this.keys[d])) this.sprint = false; });
     this.lastTap = {}; this.sprint = false;
@@ -75,7 +75,7 @@ export class Player {
     } else {
       const l = Math.hypot(mv.x, mv.y);
       if (l > 0.08 && !this.override) {
-        const run = input.run, sp = (run ? (this.energy > 5 ? 5.4 : 4.2) : 1.9) * Math.min(1, l), fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
+        const run = input.run, sp = (run ? (this.energy > 5 ? 5.4 : 4.2) : 1.9) * Math.min(1, l) * (this.slow || 1), fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
         const dx = (fx * mv.y + rx * mv.x) / l, dz = (fz * mv.y + rz * mv.x) / l;
         this.pos.x += dx * sp * dt; this.pos.z += dz * sp * dt; w.resolve(this.pos, 0.36);
         for (const v of vehicles) { const ex = this.pos.x - v.pos.x, ez = this.pos.z - v.pos.z, rr = v.radius * 0.8 + 0.3, d2 = ex * ex + ez * ez; if (d2 < rr * rr && d2 > 1e-4) { const d = Math.sqrt(d2); this.pos.x = v.pos.x + ex / d * rr; this.pos.z = v.pos.z + ez / d * rr; } }

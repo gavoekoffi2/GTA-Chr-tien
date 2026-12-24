@@ -2,7 +2,13 @@
 import * as THREE from 'three';
 
 // valeurs partagées par tous les shaders du monde
-export const U = { wet: { value: 0 }, rain: { value: 0 }, time: { value: 0 }, wind: { value: 1 }, sun: { value: new THREE.Vector3(0.4, 0.8, 0.3) }, sunV: { value: new THREE.Vector3(0, 0, 1) }, sunC: { value: new THREE.Color(1, 1, 1) } };
+export const U = { wet: { value: 0 }, rain: { value: 0 }, time: { value: 0 }, wind: { value: 1 }, sun: { value: new THREE.Vector3(0.4, 0.8, 0.3) }, sunV: { value: new THREE.Vector3(0, 0, 1) }, sunC: { value: new THREE.Color(1, 1, 1) }, key: { value: 0.07 }, rim: { value: 0.06 } };
+
+// Éclairage des personnages, comme sur un plateau de tournage : une lumière principale douce (de côté, un peu haute) et un liseré, pour que les visages à la peau noire restent lisibles à l'ombre.
+export function filmLight(m) {
+  m.onBeforeCompile = sh => { sh.uniforms.zKey = U.key; sh.uniforms.zRim = U.rim; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float zKey,zRim;').replace('#include <opaque_fragment>', `{ vec3 zv=normalize(vViewPosition); float zw=clamp(dot(normal,normalize(vec3(.62,.5,.7)))*.62+.38,0.,1.), zr=pow(1.-clamp(dot(normal,zv),0.,1.),3.5)*clamp(normal.y*.6+.5,0.,1.); vec3 zh=normalize(zv+normalize(vec3(.62,.5,.7))); outgoingLight+=diffuseColor.rgb*vec3(1.,.94,.86)*zw*zw*zKey*2.2+vec3(1.,.93,.84)*pow(clamp(dot(normal,zh),0.,1.),26.)*zKey*.1+vec3(.8,.88,1.)*zr*zRim; }\n#include <opaque_fragment>`); };
+  m.customProgramCacheKey = () => 'film'; return m;
+}
 
 const WEBP = new Set(['asphalt', 'laterite', 'sand', 'pave', 'concrete', 'plaster', 'tin', 'tin2', 'grass', 'palmbark', 'asphalt2', 'laterite2', 'sand2']);
 const loader = new THREE.TextureLoader(), cache = {};

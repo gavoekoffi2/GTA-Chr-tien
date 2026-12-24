@@ -15,6 +15,7 @@ export const STATIONS = [
     ['montego', 'Montego', KM], ['gonna_start', 'Gonna Start', KM], ['beachfront', 'Beachfront Celebration', KM], ['life_of_riley', 'Life of Riley', KM]] },
   { id: 'perso', icon: '📱', name: ['Ma musique', 'My music'], desc: ['Tes propres chansons (ajoute-les dans le menu)', 'Your own songs (add them in the menu)'], tracks: [] },
 ];
+const HOSTS = { akwaba: 3, cantiques: 2, paix: 2, jeunesse: 3 }; // nombre d'annonces par station
 const PRAISE = [
   ['« Que tout ce qui respire loue l’Éternel ! » — Psaume 150:6', '"Let every thing that hath breath praise the LORD." — Psalm 150:6'],
   ['« Chantez à l’Éternel un cantique nouveau ! » — Psaume 96:1', '"O sing unto the LORD a new song." — Psalm 96:1'],
@@ -27,7 +28,7 @@ let ctx = null, master = null, noiseBuf = null;
 const env = { hum: null, waves: null, engine: null, engGain: null, engFilter: null };
 export const audio = {
   el: null, station: 0, order: [], idx: 0, vol: 0, target: 0, now: null, count: 0, onTrack: null, special: null, unlocked: false,
-  ctxState: { inVehicle: false, speed: 0, moto: false, shore: 0, busy: false, menu: false, night: 0, africa: true },
+  duck: false, ctxState: { rain: 0, inVehicle: false, speed: 0, moto: false, shore: 0, busy: false, menu: false, night: 0, africa: true },
 
   init() {
     const el = this.el = new Audio(); el.preload = 'none'; el.volume = 0;
@@ -61,7 +62,7 @@ export const audio = {
     if (!this.order.length || this.idx >= this.order.length) { this.order = st.tracks.map((t, i) => i).sort(() => Math.random() - 0.5); this.idx = 0; }
     const t = st.tracks[this.order[this.idx]]; this.now = t;
     this.el.src = t[3] || `assets/music/${t[0]}.mp3`; this.el.play().catch(() => {});
-    this.count++;
+    this.count++; if (this.count % 2 === 0) setTimeout(() => { if (this.now === t && this.vol > 0.05) this.host(st.id); }, 2600);
     if (announce && this.onTrack) { this.onTrack(`${st.icon} ${L(st.name)} — ${L(t[1])}${t[2] ? ' · ' + t[2] : ''}`); if (this.count % 3 === 0) setTimeout(() => this.onTrack && this.onTrack(L(PRAISE[(this.count / 3 | 0) % PRAISE.length]), true), 4200); }
   },
   // joue un morceau précis (culte, menu) puis reprend la radio
@@ -77,7 +78,7 @@ export const audio = {
     const len = ctx.sampleRate * 2; noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate); const d = noiseBuf.getChannelData(0); let last = 0;
     for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; }
     const loop = (freq, type, q) => { const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true; const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q; const g = ctx.createGain(); g.gain.value = 0; s.connect(f).connect(g).connect(master); s.start(); return g; };
-    env.hum = loop(320, 'lowpass', 0.5); env.waves = loop(700, 'bandpass', 0.6);
+    env.hum = loop(320, 'lowpass', 0.5); env.waves = loop(700, 'bandpass', 0.6); env.rain = loop(2600, 'highpass', 0.3); env.rain2 = loop(900, 'bandpass', 0.4);
     const o = env.engine = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 50; const f = env.engFilter = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500; const g = env.engGain = ctx.createGain(); g.gain.value = 0; o.connect(f).connect(g).connect(master); o.start();
     this.hornT = 6;
   },
@@ -89,18 +90,28 @@ export const audio = {
     const seq = { pick: [[880, 0, 0.09], [1320, 0.07, 0.12]], coin: [[1568, 0, 0.07], [2093, 0.06, 0.18]], pay: [[660, 0, 0.08], [440, 0.08, 0.14]], deny: [[196, 0, 0.18], [165, 0.14, 0.22]], win: [[523, 0, 0.15], [659, 0.13, 0.15], [784, 0.26, 0.15], [1047, 0.39, 0.4]], grade: [[392, 0, 0.2], [523, 0.18, 0.2], [659, 0.36, 0.2], [784, 0.54, 0.2], [1047, 0.72, 0.7]], tap: [[660, 0, 0.05]] }[name] || [];
     if (ctx && ctx.state === 'suspended') ctx.resume(); for (const [f, t0, d] of seq) this.beep(f, t0, d, 0.11);
   },
+  noise(t0, dur, vol, f0, f1, type = 'lowpass') { if (!ctx || !this.enabled()) return; const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), t = ctx.currentTime + t0; s.buffer = noiseBuf; s.loop = true; f.type = type; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(f).connect(g).connect(master); s.start(t, Math.random()); s.stop(t + dur + 0.1); },
+  thunder(delay = 0.5) { this.noise(delay, 0.35, 1.1, 2400, 300); this.noise(delay + 0.12, 3.4, 1.5, 420, 45); this.noise(delay + 0.9, 2.6, 0.9, 200, 40); },
+  shutter() { this.noise(0, 0.05, 0.9, 5000, 2500, 'bandpass'); this.noise(0.09, 0.06, 0.7, 3800, 1800, 'bandpass'); },
+  boom() { this.noise(0.12, 0.9, 0.55, 500, 60); this.noise(0.3, 0.7, 0.16, 7000, 3000, 'highpass'); },
+  splash() { this.noise(0, 0.22, 0.25, 1800, 500, 'bandpass'); },
+  // l'animateur parle par-dessus la musique (voix françaises enregistrées)
+  host(id) { if (S.lang !== 'fr' || !this.enabled() || this.ctxState.busy) return; const n = HOSTS[id]; if (!n) return; const a = new Audio(`assets/voice/r_${id}_${1 + Math.random() * n | 0}.mp3`); a.volume = Math.min(1, this.vol * 1.5 + 0.1); this.duck = true; a.onended = a.onerror = () => { this.duck = false; }; a.play().catch(() => { this.duck = false; }); },
   horn(moto) { if (moto) { this.beep(720, 0, 0.16, 0.16, 'square'); this.beep(720, 0.2, 0.2, 0.16, 'square'); } else { this.beep(415, 0, 0.42, 0.14, 'square'); this.beep(523, 0, 0.42, 0.12, 'square'); } },
 
   update(dt) {
     const c = this.ctxState, on = this.enabled(), mode = this.musicMode();
     // volume de la musique : plus fort en véhicule, discret à pied, atténué pendant les dialogues
     let tv = 0; if (on && mode !== 'off' && (this.station >= 0 || this.special)) tv = this.special ? 0.75 : c.menu ? 0.5 : c.inVehicle ? 0.72 : mode === 'always' ? 0.4 : 0;
-    if (c.busy && !this.special) tv *= 0.45;
+    if (c.busy && !this.special) tv *= 0.45; if (this.duck) tv *= 0.3;
     this.vol += (tv - this.vol) * Math.min(1, dt * 2.2); const v = Math.max(0, Math.min(1, this.vol)); if (this.el && Math.abs(this.el.volume - v) > 0.005) this.el.volume = v;
     if (this.el && this.unlocked && this.now && !this.special) { if (v < 0.01 && !this.el.paused && tv === 0) this.el.pause(); else if (tv > 0 && this.el.paused && this.el.src) this.el.play().catch(() => {}); }
     if (!ctx) return; const t = ctx.currentTime, amb = on && !c.menu ? 1 : 0;
     env.hum.gain.setTargetAtTime(amb * (0.05 + 0.03 * (1 - c.night)) * (c.inVehicle ? 0.6 : 1), t, 0.5);
     env.waves.gain.setTargetAtTime(amb * (Number.isFinite(c.shore) ? c.shore : 0) * (0.1 + 0.07 * Math.sin(t * 0.7)), t, 0.4);
+    env.rain.gain.setTargetAtTime(on ? (c.rain || 0) * 1.5 * (c.menu ? 0.4 : 1) : 0, t, 0.5); env.rain2.gain.setTargetAtTime(on ? (c.rain || 0) * 0.22 * (c.menu ? 0.4 : 1) : 0, t, 0.5);
+    // grillons la nuit, oiseaux le matin
+    this.critT = (this.critT || 1) - dt; if (this.critT <= 0) { if (amb && c.night > 0.55 && !c.rain) { const f = 4300 + Math.random() * 500, n = 3 + Math.random() * 3 | 0; for (let i = 0; i < n; i++) this.beep(f, i * 0.055, 0.035, 0.007, 'sine'); this.critT = 0.35 + Math.random() * 0.7; } else if (amb && c.night < 0.35 && !c.rain) { const f = 2300 + Math.random() * 1500; for (let i = 0; i < 2 + Math.random() * 3; i++) this.beep(f * (1 + (i % 2) * 0.18), i * 0.12, 0.09, 0.006, 'sine'); this.critT = 2.5 + Math.random() * 5; } else this.critT = 2; }
     const sp = Math.abs(c.speed), eg = amb && c.inVehicle ? (c.moto ? 0.05 : 0.035) + Math.min(0.04, sp * 0.003) : 0;
     env.engGain.gain.setTargetAtTime(eg, t, 0.12); env.engine.frequency.setTargetAtTime((c.moto ? 62 : 38) + sp * (c.moto ? 9 : 5.5), t, 0.1); env.engFilter.frequency.setTargetAtTime(380 + sp * 60, t, 0.2); env.engine.type = c.moto ? 'square' : 'sawtooth';
     // klaxons lointains de la circulation

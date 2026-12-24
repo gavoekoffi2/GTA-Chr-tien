@@ -58,6 +58,7 @@ export const ui = {
 
   // --- Dialogues ---
   say(who, text) {
+    if (this.onTalk) this.onTalk(who, true);
     this.busy++; this.show('dialog'); $('dlg-who').textContent = who || ''; $('dlg-choices').innerHTML = ''; $('dlg-next').classList.remove('hidden');
     const el = $('dlg-text'); el.textContent = '';
     return new Promise(res => {
@@ -65,21 +66,22 @@ export const ui = {
       const tick = setInterval(() => { i += 2; el.textContent = full.slice(0, i); if (i >= full.length) { clearInterval(tick); done = true; } }, 16);
       const adv = () => {
         if (!done) { clearInterval(tick); el.textContent = full; done = true; this._advance = adv; return; }
-        this.busy--; this.show('dialog', false); res();
+        this.busy--; this.show('dialog', false); if (this.onTalk) this.onTalk(who, false); res();
       };
       this._advance = adv;
     });
   },
   choose(who, prompt, options) {
+    if (this.onTalk) this.onTalk(who, true);
     this.busy++; this.show('dialog'); $('dlg-who').textContent = who || ''; $('dlg-text').textContent = prompt; $('dlg-next').classList.add('hidden'); this._advance = null;
     const box = $('dlg-choices'); box.innerHTML = '';
     return new Promise(res => {
-      options.forEach((o, i) => { const b = document.createElement('button'); b.textContent = o; b.onclick = () => { this.busy--; this.show('dialog', false); res(i); }; box.appendChild(b); });
+      options.forEach((o, i) => { const b = document.createElement('button'); b.textContent = o; b.onclick = () => { this.busy--; this.show('dialog', false); if (this.onTalk) this.onTalk(who, false); res(i); }; box.appendChild(b); });
     });
   },
 
   // --- Fenêtres ---
-  openModal(html) { this.busy++; this.show('modal'); const box = $('modal-box'); box.innerHTML = html; box.scrollTop = 0; return box; },
+  openModal(html, cls = '') { this.busy++; this.show('modal'); const box = $('modal-box'); box.className = cls; box.innerHTML = html; box.scrollTop = 0; return box; },
   closeModal() { this.busy = Math.max(0, this.busy - 1); this.show('modal', false); $('modal-box').innerHTML = ''; },
   modal(html, buttons = [T('next')]) {
     const box = this.openModal(html + `<div class="opts" style="align-items:center" id="mb"></div>`);
@@ -156,10 +158,13 @@ export const ui = {
     return this.modal(`<h3>${T('newGrade')}</h3><div class="badge">${g.icon}</div><h2>${esc(L(g.name))}</h2><p>${esc(L(g.desc))}</p><h3>${T('reward')}</h3><p><b style="color:#f5c542">${esc(L(g.badge))}</b></p>${unlocks.length ? `<p>${T('unlocked')} : ${unlocks.map(esc).join(' · ')}</p>` : ''}`);
   },
 
+  cash(n) { // l'argent défile, comme sur un compteur
+    const el = $('talents'); if (this._cash === undefined) this._cash = n; if (this._cash === n) { if (!el.textContent) el.textContent = money(n); return; } const from = this._cash; this._cash = n; el.classList.remove('up', 'down'); void el.offsetWidth; el.classList.add(n > from ? 'up' : 'down'); clearInterval(this._ct); let i = 0; this._ct = setInterval(() => { i++; el.textContent = money(from + (n - from) * i / 14); if (i >= 14) { clearInterval(this._ct); el.textContent = money(n); } }, 34);
+  },
   hud(gradeName, gradeIcon) {
     const cap = v => Math.min(100, v) + '%';
     $('st-faith').style.width = cap(S.stats.faith / 3); $('st-love').style.width = cap(S.stats.love / 3); $('st-wisdom').style.width = cap(S.stats.wisdom / 3);
-    $('st-energy').style.width = cap(S.energy); $('talents').textContent = '🪙 ' + money(S.money); $('grade-name').textContent = gradeName; $('grade-icon').textContent = gradeIcon;
+    $('st-energy').style.width = cap(S.energy); this.cash(S.money); $('grade-name').textContent = gradeName; $('grade-icon').textContent = gradeIcon;
   },
 };
 export const money = n => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f') + ' F';

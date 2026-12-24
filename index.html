@@ -42,21 +42,26 @@
 
 <div id="hud" class="hidden">
   <div id="topleft">
-    <canvas id="minimap" width="180" height="180"></canvas>
+    <canvas id="minimap" width="220" height="220"></canvas>
     <div id="cityname"></div>
+    <div id="dlight"><b></b><span><u></u></span><em></em></div>
   </div>
   <div id="topright">
-    <div id="grade"><span id="grade-icon">✝</span><span id="grade-name"></span></div>
-    <div class="stat"><i>✝</i><div class="meter"><div id="st-faith"></div></div></div>
-    <div class="stat"><i>♥</i><div class="meter"><div id="st-love"></div></div></div>
-    <div class="stat"><i>✦</i><div class="meter"><div id="st-wisdom"></div></div></div>
-    <div class="stat"><i>🍲</i><div class="meter"><div id="st-energy"></div></div></div>
+    <div id="lstars"><i></i><i></i><i></i><i></i><i></i></div>
     <div id="talents"></div>
+    <div id="grade"><span id="grade-icon">✝</span><span id="grade-name"></span></div>
+    <div id="stats">
+      <div class="stat"><i>✝</i><div class="meter"><div id="st-faith"></div></div></div>
+      <div class="stat"><i>♥</i><div class="meter"><div id="st-love"></div></div></div>
+      <div class="stat"><i>✦</i><div class="meter"><div id="st-wisdom"></div></div></div>
+      <div class="stat"><i>🍲</i><div class="meter"><div id="st-energy"></div></div></div>
+    </div>
   </div>
+  <div id="zone"></div>
   <div id="objective" class="hidden"></div>
   <div id="prompt" class="hidden"></div>
   <div id="toasts"></div>
-  <button id="btn-phone" class="hudbtn" aria-label="menu">☰</button>
+  <button id="btn-phone" class="hudbtn" aria-label="téléphone">📱<span id="ph-badge" class="hidden"></span></button>
   <button id="btn-radio" class="hudbtn second" aria-label="radio">📻</button>
   <button id="btn-pause" class="hudbtn third" aria-label="pause">⏸</button>
   <div id="fuel" class="hidden"><span>⛽</span><div class="meter"><div id="fuel-bar"></div></div></div>
@@ -76,6 +81,10 @@
   <div id="dlg-choices"></div>
   <div id="dlg-next">▶</div>
 </div>
+
+<div id="cinetitle"></div>
+<button id="cineskip" class="hidden">▶▶</button>
+<div id="photo" class="hidden"></div>
 
 <div id="modal" class="hidden"><div id="modal-box"></div></div>
 <div id="fade"></div>

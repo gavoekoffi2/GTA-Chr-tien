@@ -164,7 +164,7 @@ export const SHOP = [
   { id: 'speaker', cat: 0, icon: '🔊', name: ['Petite sono de louange', 'Small worship speaker'], desc: ['Les passagers voyagent dans la joie : pourboires plus fréquents.', 'Passengers ride in joy: more frequent tips.'], p: 2500 },
   { id: 'permis', cat: 0, icon: '🪪', name: ['Permis de conduire', 'Driving licence'], desc: ['Obligatoire pour le contrat taxi de Madame Adjoa.', 'Required for Madam Adjoa’s taxi contract.'], p: 10000 },
   { id: 'bible', cat: 1, icon: '📘', name: ['Bible d’étude', 'Study Bible'], desc: ['Notes, cartes et plans de lecture : +25 % de sagesse gagnée.', 'Notes, maps and reading plans: +25% wisdom earned.'], p: 4000 },
-  { id: 'guitar', cat: 1, icon: '🎸', name: ['Guitare', 'Guitar'], desc: ['Tu animes la louange : +50 % de foi au culte du soir.', 'You lead worship: +50% faith at the evening service.'], p: 7000 },
+  { id: 'guitar', cat: 1, icon: '🎸', name: ['Guitare', 'Guitar'], desc: ['Tu animes la louange : +3 en Foi à chaque culte du soir.', 'You lead worship: +3 Faith at every evening service.'], p: 7000 },
   { id: 'room', cat: 1, icon: '🛏', name: ['Louer une chambre', 'Rent a room'], desc: ['Tu peux dormir chez toi : nuit passée, énergie au maximum.', 'You can sleep at home: skip the night, full energy.'], p: 5000 },
   { id: 'kiosk', cat: 2, icon: '🏪', name: ['Kiosque de crédit téléphonique', 'Phone-credit kiosk'], desc: ['Tenu par une veuve du quartier : +1 500 F chaque matin, et elle a un revenu.', 'Run by a widow from the area: +1,500 F every morning, and she has an income.'], p: 20000, day: 1500 },
   { id: 'fleet', cat: 2, icon: '🏍', name: ['Une moto confiée à un jeune', 'A bike entrusted to a young man'], desc: ['Tu deviens patron à ton tour : recette juste de 1 000 F/jour. « Maîtres, accordez à vos serviteurs ce qui est juste. » (Col 4:1)', 'Now you are the boss: a fair 1,000 F/day. “Masters, give unto your servants that which is just.” (Col 4:1)'], p: 15000, day: 1000 },
@@ -220,7 +220,7 @@ export class Jobs {
 
   // ---------- nouveau jour ----------
   newDay() {
-    const W = S.work, n = Object.keys(W.sp.done).length; W.streak = n >= 3 ? W.streak + 1 : 0; W.day++; W.sp = { day: W.day, done: {} };
+    if (this.G.social) this.G.social.newDay(); const W = S.work, n = Object.keys(W.sp.done).length; W.streak = n >= 3 ? W.streak + 1 : 0; W.day++; W.sp = { day: W.day, done: {} };
     let inc = 0; for (const it of SHOP) if (it.day && S.up[it.id]) inc += it.day;
     for (const k of ['zem', 'taxi']) if (W[k].ban && W[k].ban < W.day) W[k].ban = 0;
     const msg = [L(['☀ Jour {d} — une nouvelle journée !', '☀ Day {d} — a new day!']).replace('{d}', W.day)];
@@ -307,7 +307,7 @@ export class Jobs {
   homePrompt() {
     if (this.G.player.vehicle || this.G.missions.active) return null; const h = this.hour(), W = S.work;
     if (h === 'morning' && !this.done('pray')) return L(['🙏 Prière du matin', '🙏 Morning prayer']);
-    if (h === 'morning' && W.fast !== W.day && !this.done('fast')) return L(['🍞 Commencer un jeûne aujourd’hui', '🍞 Start a fast today']);
+    if (h === 'morning' && W.fast !== W.day && W.nofast !== W.day && !this.done('fast')) return L(['🍞 Commencer un jeûne aujourd’hui', '🍞 Start a fast today']);
     if ((h === 'evening' || h === 'night') && this.fasting()) return L(['🍞 Rompre le jeûne par la prière', '🍞 Break the fast with prayer']);
     if (S.up.room && (h === 'night' || h === 'evening')) return L(['🛏 Dormir jusqu’au matin', '🛏 Sleep until morning']);
     return null;
@@ -315,7 +315,7 @@ export class Jobs {
   async homeAct() {
     const h = this.hour(), W = S.work, G = this.G;
     if (h === 'morning' && !this.done('pray')) { await ui.pray(L([['Père, merci pour cette nouvelle journée.', 'Je te confie mon travail, mes routes et mes rencontres.', 'Donne-moi d’être honnête, patient et bon.', 'Que quelqu’un te découvre aujourd’hui à travers moi.', 'Au nom de Jésus, amen.'], ['Father, thank you for this new day.', 'I commit my work, my roads and my encounters to you.', 'Make me honest, patient and kind.', 'May someone discover you today through me.', 'In Jesus’ name, amen.']]), L(['Prière du matin', 'Morning prayer'])); this.mark('pray'); return; }
-    if (h === 'morning' && W.fast !== W.day) { const c = await ui.choose(ME(), L(['Jeûner jusqu’au soir ? Tu ne pourras pas acheter de repas, et tu auras moins d’énergie. « L’homme ne vivra pas de pain seulement. »', 'Fast until evening? You won’t be able to buy meals, and you’ll have less energy. “Man shall not live by bread alone.”']), [L(['Je jeûne aujourd’hui', 'I fast today']), L(['Pas aujourd’hui', 'Not today'])]); if (c === 0) { W.fast = W.day; ui.toast(L(['🍞 Jeûne commencé. Reviens ici le soir pour le rompre dans la prière.', '🍞 Fast begun. Come back here in the evening to break it in prayer.']), true, 5000); save(); } return; }
+    if (h === 'morning' && W.fast !== W.day) { const c = await ui.choose(ME(), L(['Jeûner jusqu’au soir ? Tu ne pourras pas acheter de repas, et tu auras moins d’énergie. « L’homme ne vivra pas de pain seulement. »', 'Fast until evening? You won’t be able to buy meals, and you’ll have less energy. “Man shall not live by bread alone.”']), [L(['Je jeûne aujourd’hui', 'I fast today']), L(['Pas aujourd’hui', 'Not today'])]); if (c === 0) { W.fast = W.day; ui.toast(L(['🍞 Jeûne commencé. Reviens ici le soir pour le rompre dans la prière.', '🍞 Fast begun. Come back here in the evening to break it in prayer.']), true, 5000); save(); } else W.nofast = W.day; return; }
     if (this.fasting()) { await ui.read(VERSES.mt4_4 || VERSES.jn3_16, L(['Tu romps le jeûne en méditant :', 'You break the fast meditating:'])); S.energy = 100; this.mark('fast'); return; }
     if (S.up.room) { await ui.fade(true); G.tod = 0.2; this.lastTod = 0.2; S.energy = 100; this.newDay(); await ui.fade(false); }
   }
@@ -450,13 +450,13 @@ export class Jobs {
   }
   update(dt) {
     const G = this.G; if (!G.player) return; this.t += dt;
-    const t = G.tod; if (this.lastTod < 0.15 && t >= 0.15 && t - this.lastTod < 0.1) this.newDay(); this.lastTod = t;
+    const t = G.tod; if (t >= 0.15 && t < 0.5 && (this.lastTod < 0.15 || t < this.lastTod - 0.35)) this.newDay(); this.lastTod = t;
+    const jb = G.eco.job; if (jb && jb.special && jb.special.kind === 'labor' && !ui.busy) jb.special.left -= dt;
     for (const m of this.marks) { m.ic.position.y = 5.2 + Math.sin(this.t * 2) * 0.25; if (G.player.cam) scaleIcon(m.ic, G.player.cam, 2.4); }
     const sh = this.shift; if (!sh) return;
     sh.v.marker.visible = !sh.v.rider; sh.v.marker.position.set(sh.v.pos.x, 0, sh.v.pos.z); sh.v.marker.userData.dia.rotation.y += dt * 2;
     const eco = G.eco, inV = G.player.vehicle === sh.v;
     if (inV && !eco.job && !eco.ride && !G.act.active && !G.missions.active && !ui.busy) eco.toggleZemJob();
-    if (eco.job && eco.job.special && eco.job.special.kind === 'labor') { eco.job.special.left -= dt; }
     const h = this.hour(); if ((h === 'evening') && !sh.warned && sh.rides) { sh.warned = true; ui.toast(tx(TT.evening, { n: L(BOSS[sh.kind].name) }), true, 6500); }
     if (!inV && D(sh.v.pos, G.player.pos) > 900) { ui.toast(tx(TT.lost, { n: L(BOSS[sh.kind].name) }), false, 6000); this.endShift(true); }
   }
