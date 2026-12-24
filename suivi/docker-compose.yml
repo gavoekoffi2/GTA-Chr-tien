@@ -1,0 +1,50 @@
+# Suivi des joueurs de Zion City, derrière Traefik (réseau externe « web », certificat Let's Encrypt).
+# Variables à fournir : ADMIN_PASS (mot de passe du tableau de bord), HOTE, COMMIT, SHA_SERVEUR, SHA_TABLEAU.
+# Le code vient de ce dépôt, à un commit précis, et ne démarre que si son empreinte est la bonne.
+services:
+  suivi:
+    image: node:22-alpine
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    cpus: 0.5
+    environment:
+      ADMIN_PASS: ${ADMIN_PASS}
+      ORIGINS: https://gavoekoffi2.github.io
+      DATA: /data
+      PORT: "8080"
+      NODE_OPTIONS: --disable-warning=ExperimentalWarning
+      SOURCE: https://raw.githubusercontent.com/gavoekoffi2/GTA-Chr-tien/${COMMIT}/suivi
+      SHA_SERVEUR: ${SHA_SERVEUR}
+      SHA_TABLEAU: ${SHA_TABLEAU}
+    command:
+      - sh
+      - -c
+      - |
+        mkdir -p /data/app && cd /data/app || exit 1
+        printf '%s  server.mjs\n%s  tableau.html\n' "$$SHA_SERVEUR" "$$SHA_TABLEAU" > empreintes
+        sha256sum -c empreintes >/dev/null 2>&1 || for f in server.mjs tableau.html; do wget -q -O "$$f" "$$SOURCE/$$f"; done
+        sha256sum -c empreintes || { sleep 20; exit 1; }
+        exec node server.mjs
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/sante"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+    volumes: ["donnees:/data"]
+    networks: [web]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=web
+      - traefik.http.routers.zion-suivi.rule=Host(`${HOTE}`)
+      - traefik.http.routers.zion-suivi.entrypoints=websecure
+      - traefik.http.routers.zion-suivi.tls.certresolver=letsencrypt
+      - traefik.http.services.zion-suivi.loadbalancer.server.port=8080
+volumes:
+  donnees:
+networks:
+  web:
+    external: true

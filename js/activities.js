@@ -8,6 +8,7 @@ import { makeMarker, makeItem } from './npc.js';
 import { VERSES } from './content.js';
 import { audio } from './audio.js';
 import { fmt } from './economy.js';
+import { pulse } from './pulse.js';
 
 const STOP = { stop: true };
 const D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -100,6 +101,7 @@ export class Activities {
     for (const f of this.active.cleanup.reverse()) { try { f(); } catch (e) { /* ignore */ } }
     this.active = null; this.waiters = []; this.targets = []; this.timer = 0; this.objective = ''; this.stopping = false; for (const s of this.spots) s.mk.visible = true; G.input.clear();
     if (res && !this.silent) { if (res.ok) { if (res.money) G.eco.earn(res.money); G.reward(res.stats || {}); audio.sfx('win'); showBanner(t('success'), `${res.text || ''}${res.money ? '  ·  +' + fmt(res.money) : ''}${res.rec ? '  ·  ' + t('newRec') : ''}`); } else { audio.sfx('deny'); showBanner(t('fail'), res.text || '', false); } save(); }
+    if (!this.silent && res && res.ok !== undefined) pulse.mission('a:' + a.id, a.name[0], res.ok);
     this.silent = false;
   }
   // véhicule prêté pour l'activité

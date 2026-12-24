@@ -6,6 +6,7 @@ import { CITIES } from './world.js';
 import { makeMarker, makeItem } from './npc.js';
 import { audio } from './audio.js';
 import { makeIcon, scaleIcon } from './activities.js';
+import { pulse } from './pulse.js';
 
 const CANCEL = { cancel: true };
 const TXT = {
@@ -106,6 +107,7 @@ export class Missions {
     for (const n of m.npcs) G.crowd.removeStatic(n); if (m.giver) G.crowd.removeStatic(m.giver);
     this.active = null; this.waiters = [];
     if (ok) await this.complete(def);
+    pulse.mission('m:' + def.id, def.title[0], ok);
     if (!this.G.switching) await this.refresh();
   }
 

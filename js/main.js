@@ -25,6 +25,7 @@ import './epic.js';
 import { updateBubbles, clearBubbles } from './bubble.js';
 import { Lighting } from './lighting.js';
 import { fx, weather } from './fx.js';
+import { pulse } from './pulse.js';
 import { WALK_MISSIONS, CITY_MISSIONS, VERSES, GRADES, SCROLLS, GREETINGS } from './content.js';
 
 const $ = id => document.getElementById(id);
@@ -161,13 +162,13 @@ function openCharsel(first) {
 function pauseGame() {
   if (G.paused || G.state !== 'play' || ui.busy) return; G.paused = true; audio.pause(); ui.setPrompt(null);
   const b = (id, t, gold) => `<button class="big${gold ? ' gold' : ''}" data-p="${id}" style="min-width:240px;text-align:center">${t}</button>`;
-  const box = ui.openModal(`<h2>⏸ ${x('paused')}</h2><p style="opacity:.75">${x('pauseHint')}</p><div class="opts" style="align-items:center">${b('go', '▶ ' + x('resume'), true)}${b('phone', '📱 ' + L(['Téléphone', 'Phone']))}${b('map', '🗺 ' + L(['Carte', 'Map']))}${b('menu', '⌂ ' + x('menu'))}</div><p style="opacity:.6;font-size:12px">${ui.touch ? x('helpT') : x('help')}</p>`);
-  box.querySelectorAll('[data-p]').forEach(btn => btn.onclick = () => { const a = btn.dataset.p; resumeGame(); if (a === 'phone') phone(); else if (a === 'map') G.map.open(); else if (a === 'menu') { save(); showMenu(); } });
+  const box = ui.openModal(`<h2>⏸ ${x('paused')}</h2><p style="opacity:.75">${x('pauseHint')}</p><div class="opts" style="align-items:center">${b('go', '▶ ' + x('resume'), true)}${b('phone', '📱 ' + L(['Téléphone', 'Phone']))}${b('map', '🗺 ' + L(['Carte', 'Map']))}${pulse.on ? b('avis', L(['⭐ Donner mon avis', '⭐ Rate the game'])) : ''}${b('menu', '⌂ ' + x('menu'))}</div><p style="opacity:.6;font-size:12px">${ui.touch ? x('helpT') : x('help')}</p>`);
+  box.querySelectorAll('[data-p]').forEach(btn => btn.onclick = () => { const a = btn.dataset.p; resumeGame(); if (a === 'phone') phone(); else if (a === 'map') G.map.open(); else if (a === 'avis') pulse.review(); else if (a === 'menu') { save(); showMenu(); } });
 }
 function resumeGame() { if (!G.paused) return; G.paused = false; ui.closeModal(); audio.resume(); G.input.clear(); clock.getDelta(); }
 document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
 function startPlay() { G.state = 'play'; ui.show('menu', false); ui.show('hud'); ui.show('touch', ui.touch); G.refreshHud(); G.input.clear(); audio.ctxState.menu = false; audio.stopOnce(); }
-function showMenu() { G.state = 'menu'; clearBubbles(); ui.refreshTexts(); ui.show('hud', false); ui.show('menu'); $('menu-foot').textContent = T('foot') + ' — ' + x('osm'); audio.ctxState.menu = true; }
+function showMenu() { G.state = 'menu'; clearBubbles(); ui.refreshTexts(); ui.show('hud', false); ui.show('menu'); $('menu-foot').textContent = T('foot') + ' — ' + x('osm'); audio.ctxState.menu = true; pulse.texts(); if (pulse.on && pulse.started && pulse.due()) setTimeout(() => { if (G.state === 'menu' && !ui.busy) pulse.review(true); }, 900); }
 
 const clockText = () => { const h = G.tod * 24, H = h | 0, M = (h - H) * 60 | 0; return `${String(H).padStart(2, '0')}:${String(M).padStart(2, '0')}`; };
 function phoneHome() {
@@ -177,7 +178,7 @@ function phoneHome() {
     <div class="apps">${app(0, '✝', L(t[0]), 'linear-gradient(#f9d766,#c98f17)')}${app('map', '🗺', L(['Carte', 'Map']), 'linear-gradient(#58c08a,#1e7d58)')}${app(8, '🔥', L(t[8]), 'linear-gradient(#ff9a4c,#d5431f)', left || '')}${app(7, '💬', L(t[7]), 'linear-gradient(#5fc8f5,#1c6fc0)', un ? Math.min(9, un) : '')}
     ${app('photo', '📷', 'Photo', 'linear-gradient(#e6e9ee,#9aa3ad)')}${app(1, '📖', L(t[1]), 'linear-gradient(#8a5a35,#4b2c15)')}${app(5, '🎯', L(t[5]), 'linear-gradient(#f0687e,#b52145)')}${app(9, '🧱', L(t[9]), 'linear-gradient(#d2965c,#8c5426)')}
     ${app(6, '🌅', L(t[6]), 'linear-gradient(#ffd27a,#e0703a)')}${app(3, '🎵', L(t[3]), 'linear-gradient(#c78bff,#6a34c9)')}${app(2, '🏅', L(t[2]), 'linear-gradient(#ffe08a,#b8860b)')}${app('mate', '🤝', S.mate && S.mate.met ? G.mate.name : L(['Compagnon', 'Companion']), 'linear-gradient(#7ddc9a,#2b8a57)')}
-    ${app('zem', '🏍', L(['Zémidjan', 'Moto-taxi']), 'linear-gradient(#ffe45c,#d9a400)')}${app('outfit', '👕', L(['Tailleur', 'Tailor']), 'linear-gradient(#ff9ed0,#c2367f)')}${app(4, '⚙', L(t[4]), 'linear-gradient(#9aa4b1,#4d5763)')}${app('menu', '⌂', L(['Accueil', 'Title']), 'linear-gradient(#54607a,#232c3f)')}</div>`;
+    ${app('zem', '🏍', L(['Zémidjan', 'Moto-taxi']), 'linear-gradient(#ffe45c,#d9a400)')}${app('outfit', '👕', L(['Tailleur', 'Tailor']), 'linear-gradient(#ff9ed0,#c2367f)')}${pulse.on ? app('avis', '⭐', L(['Ton avis', 'Rate us']), 'linear-gradient(#ffd766,#e8871e)') : ''}${app(4, '⚙', L(t[4]), 'linear-gradient(#9aa4b1,#4d5763)')}${app('menu', '⌂', L(['Accueil', 'Title']), 'linear-gradient(#54607a,#232c3f)')}</div>`;
 }
 function phone(tab = -1) {
   let body = '';
@@ -206,12 +207,12 @@ function phone(tab = -1) {
     body += `<div class="opts"><button id="add-songs" class="big" style="text-align:center">${x('addSongs')}</button></div><input id="song-files" type="file" accept="audio/*" multiple style="display:none"><p style="opacity:.6;font-size:12px">${x('addHint')}</p><p style="opacity:.55;font-size:11px">${esc(CREDITS)}</p>`;
   } else {
     const b = (id, t) => `<button class="big" data-a="${id}" style="text-align:center">${t}</button>`, job = G.eco.job && G.eco.job.kind === 'zem';
-    body += `<div class="opts">${b('zem', '📞 ' + x('callZem') + ' — ' + fmt(PRICE.call))}${S.owned.moto ? b('moto', '🏍 ' + x('callMoto')) : ''}${S.owned.car ? b('car', '🚗 ' + x('callCar')) : ''}${S.owned.moto || S.owned.car ? b('job', '💼 ' + (job ? x('stopJob') : x('zemJob'))) : ''}${G.missions.active ? b('abandon', '✖ ' + x('abandon')) : ''}${b('lang', '🌍 ' + T('lang'))}${b('quality', `⚙ ${x('quality')} : ${S.settings.quality}`)}${b('sound', `🔊 ${x('sound')} : ${S.settings.sound ? x('on') : x('off')}`)}${b('menu', '⌂ ' + x('menu'))}</div><p style="opacity:.6;font-size:12px">${ui.touch ? x('helpT') : x('help')}<br>${x('osm')}</p>`;
+    body += `<div class="opts">${b('zem', '📞 ' + x('callZem') + ' — ' + fmt(PRICE.call))}${S.owned.moto ? b('moto', '🏍 ' + x('callMoto')) : ''}${S.owned.car ? b('car', '🚗 ' + x('callCar')) : ''}${S.owned.moto || S.owned.car ? b('job', '💼 ' + (job ? x('stopJob') : x('zemJob'))) : ''}${G.missions.active ? b('abandon', '✖ ' + x('abandon')) : ''}${b('lang', '🌍 ' + T('lang'))}${pulse.on ? b('share', pulse.label()) : ''}${b('quality', `⚙ ${x('quality')} : ${S.settings.quality}`)}${b('sound', `🔊 ${x('sound')} : ${S.settings.sound ? x('on') : x('off')}`)}${b('menu', '⌂ ' + x('menu'))}</div><p style="opacity:.6;font-size:12px">${ui.touch ? x('helpT') : x('help')}<br>${x('osm')}</p>`;
   }
   const box = ui.openModal(`<div class="phst"><b>${clockText()}</b><i></i><span>${'●'.repeat(Math.max(1, Math.min(5, Math.round(S.stars || 0))))} 5G 🔋</span></div>${tab < 0 ? '' : `<div class="phhead"><button data-t="-1">‹</button><h2>${esc(L(X.tabs[tab]))}</h2></div>`}<div class="phbody">${body}</div><button id="ph-close" aria-label="${x('resume')}"></button>`, 'phone' + (tab < 0 ? ' home' : ''));
   audio.sfx('tap'); const done = () => ui.closeModal();
   if (tab === 7) G.social.bind(box); if (tab === 8) G.daily.bind(box, done); if (tab === 9) G.build.bind(box, done);
-  box.querySelectorAll('[data-app]').forEach(b => b.onclick = async () => { const a = b.dataset.app; done(); if (/^\d+$/.test(a)) phone(+a); else if (a === 'map') G.map.open(); else if (a === 'photo') G.cinema.openPhoto(); else if (a === 'verse') G.daily.readVerse(); else if (a === 'zem') G.eco.callZem(); else if (a === 'outfit') openCharsel(false); else if (a === 'menu') { save(); showMenu(); } else if (a === 'mate') { if (!S.mate.met) ui.toast(L(['Tu n’as pas encore rencontré ton compagnon de route. Ça ne va pas tarder…', 'You have not met your companion yet. It won’t be long…'])); else { G.mate.toggle(); ui.toast(S.mate.on ? L([`🤝 ${G.mate.name} te rejoint.`, `🤝 ${G.mate.name} is joining you.`]) : L([`${G.mate.name} rentre se reposer. Rappelle quand tu veux !`, `${G.mate.name} goes home to rest. Call back any time!`]), true); } } });
+  box.querySelectorAll('[data-app]').forEach(b => b.onclick = async () => { const a = b.dataset.app; done(); if (/^\d+$/.test(a)) phone(+a); else if (a === 'map') G.map.open(); else if (a === 'photo') G.cinema.openPhoto(); else if (a === 'avis') pulse.review(); else if (a === 'verse') G.daily.readVerse(); else if (a === 'zem') G.eco.callZem(); else if (a === 'outfit') openCharsel(false); else if (a === 'menu') { save(); showMenu(); } else if (a === 'mate') { if (!S.mate.met) ui.toast(L(['Tu n’as pas encore rencontré ton compagnon de route. Ça ne va pas tarder…', 'You have not met your companion yet. It won’t be long…'])); else { G.mate.toggle(); ui.toast(S.mate.on ? L([`🤝 ${G.mate.name} te rejoint.`, `🤝 ${G.mate.name} is joining you.`]) : L([`${G.mate.name} rentre se reposer. Rappelle quand tu veux !`, `${G.mate.name} goes home to rest. Call back any time!`]), true); } } });
   const re = t => { ui.closeModal(); phone(t); };
   box.querySelectorAll('[data-t]').forEach(b => b.onclick = () => re(+b.dataset.t));
   box.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { S.mode = b.dataset.mode; save(); re(0); });
@@ -228,6 +229,7 @@ function phone(tab = -1) {
     else if (a === 'abandon') { G.missions.cancel(); ui.closeModal(); }
     else if (a === 'lang') { S.lang = S.lang === 'fr' ? 'en' : 'fr'; save(); ui.refreshTexts(); $('cityname').textContent = `${G.world.cityName()} · ${L(G.world.cfg.country)}`; G.refreshHud(); re(4); }
     else if (a === 'quality') { const o = ['auto', 'low', 'medium', 'high']; S.settings.quality = o[(o.indexOf(S.settings.quality) + 1) % 4]; save(); applyQuality(); re(4); }
+    else if (a === 'share') { ui.closeModal(); pulse.toggle(); }
     else if (a === 'sound') { S.settings.sound = !S.settings.sound; save(); re(4); }
     else if (a === 'menu') { ui.closeModal(); save(); showMenu(); } });
 }
@@ -323,6 +325,7 @@ function story(dt) {
 }
 function frame() {
   requestAnimationFrame(frame);
+  pulse.frames++;
   if (G.hold) return; // tournage image par image (bande-annonce)
   const raw = clock.getDelta(), dt = Math.min(0.05, raw);
   if (G.paused) { if (G.input.take('KeyP') || G.input.take('Escape')) resumeGame(); draw(); return; }
@@ -384,9 +387,9 @@ async function boot() {
     progress(0.1); await loadAnimations(); progress(0.2);
     await enterCity(CITIES[S.city] ? S.city : 'lome', 'saved');
   } catch (e) { console.error(e); $('loadtext').textContent = 'Erreur : ' + (e.message || e); return; }
-  ui.show('loading', false); showMenu();
-  $('btn-continue').onclick = () => { audio.unlock(); audio.sfx('tap'); ui.show('menu', false); if (!S.started) openCharsel(true); else startPlay(); };
-  $('btn-new').onclick = async () => { const r = await ui.modal(`<p>${x('confirmNew')}</p>`, [x('no'), x('yes')]); if (r === 1) { reset(); S.started = false; ui.show('menu', false); ui.show('loading'); if (G.player.vehicle) G.player.exit(); G.player.ch.dispose(); G.player.ch = null; await enterCity('lome', 'new'); ui.show('loading', false); openCharsel(true); } };
+  ui.show('loading', false); showMenu(); pulse.init(G);
+  $('btn-continue').onclick = async () => { audio.unlock(); audio.sfx('tap'); await pulse.consent(); ui.show('menu', false); if (!S.started) openCharsel(true); else startPlay(); };
+  $('btn-new').onclick = async () => { const r = await ui.modal(`<p>${x('confirmNew')}</p>`, [x('no'), x('yes')]); if (r === 1) { await pulse.consent(); reset(); S.started = false; ui.show('menu', false); ui.show('loading'); if (G.player.vehicle) G.player.exit(); G.player.ch.dispose(); G.player.ch = null; await enterCity('lome', 'new'); ui.show('loading', false); openCharsel(true); } };
   $('btn-lang').onclick = () => { S.lang = S.lang === 'fr' ? 'en' : 'fr'; save(); showMenu(); };
   $('minimap').onclick = () => { if (G.state === 'play' && !ui.busy) G.map.open(); }; $('cineskip').onclick = () => G.cinema.skip();
   const pray = ui.pray.bind(ui); ui.pray = async (...a) => { await pray(...a); G.daily.track('pray', 1); };

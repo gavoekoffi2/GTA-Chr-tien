@@ -96,6 +96,7 @@ Puis ouvrir `http://localhost:8000`. Il peut aussi être publié tel quel sur Gi
 - `js/cinema.js`, `js/bigmap.js` : films, dialogues filmés, mode photo, grande carte
 - `js/surface.js`, `js/lighting.js`, `js/fx.js` : matières, lumière, météo et effets
 - `js/main.js` : boucle de jeu, menus, mini-carte
+- `js/pulse.js` : accord du joueur, avis avec étoiles, envoi au service de suivi (`suivi/`, voir `suivi/README.md`)
 - `tools/` : scripts qui ont servi à préparer les données (cartes, personnages, animations)
 
 ## Crédits et licences

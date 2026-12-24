@@ -8,7 +8,7 @@ export class Input {
   constructor(canvas) {
     this.keys = {}; this.move = { x: 0, y: 0 }; this.run = false; this.look = { dx: 0, dy: 0 }; this.pressed = {}; this.zoom = 0;
     const touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window; this.touch = touch; ui.touch = touch; document.body.classList.toggle('touch', touch);
-    addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; const k = e.code; if (!this.keys[k]) this.pressed[k] = true; this.keys[k] = true; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(k)) e.preventDefault(); });
+    addEventListener('keydown', e => { if (/INPUT|TEXTAREA/.test(e.target.tagName)) return; const k = e.code; if (!this.keys[k]) this.pressed[k] = true; this.keys[k] = true; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(k)) e.preventDefault(); });
     addEventListener('keyup', e => { this.keys[e.code] = false; if (DIRS.includes(e.code) && !DIRS.some(d => this.keys[d])) this.sprint = false; });
     this.lastTap = {}; this.sprint = false;
     addEventListener('keydown', e => { const k = e.code; if (!DIRS.includes(k) || e.repeat) return; const now = performance.now(); if (now - (this.lastTap[k] || 0) < 320) this.sprint = true; this.lastTap[k] = now; });
