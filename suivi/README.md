@@ -5,7 +5,7 @@ Un petit service, sans dépendance, qui montre qui joue à Zion City, combien de
 - `server.mjs` : reçoit les visites, les parties, les missions et les avis du jeu ; garde tout dans une base SQLite ; sert le tableau de bord.
 - `tableau.html` : le tableau de bord privé (mot de passe).
 - `docker-compose.yml` : l'installation sur un serveur avec Docker et Traefik.
-- `../js/pulse.js` : la partie dans le jeu (accord du joueur, étoiles, petit avis après une mission). Rien n'est envoyé tant que l'adresse `SUIVI` est vide.
+- `../js/pulse.js` : la partie dans le jeu (accord du joueur, étoiles, petit avis après une mission). Le suivi ne marche que sur le jeu en ligne : en local, rien n'est envoyé.
 
 ## Essayer en local
 
