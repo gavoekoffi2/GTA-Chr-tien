@@ -5,6 +5,7 @@ import { S, L, save } from './state.js';
 import { ui, esc } from './ui.js';
 import { audio } from './audio.js';
 import { bubble } from './bubble.js';
+import { beamMat, glowTex } from './surface.js';
 
 // Noms de quartiers : © les contributeurs d'OpenStreetMap
 const P = k => ({ poi: k });
@@ -64,7 +65,7 @@ export class Light {
   decor() {
     this.clearDecor(); const w = this.G.world, flags = [], ropes = [], COL = [0xf5c542, 0xffffff, 0x2e9e5b, 0xd6402b, 0x2f7fd0];
     this.list.forEach((d, i) => {
-      const v = this.val[i]; if (v >= 100) { const m = new THREE.Mesh(new THREE.CylinderGeometry(5, 9, 240, 28, 1, true), new THREE.MeshBasicMaterial({ map: this.bt, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false, fog: false })); m.position.set(d.x, 120, d.z); this.group.add(m); this.beams.push(m); }
+      const v = this.val[i]; if (v >= 100) { const m = new THREE.Mesh(new THREE.CylinderGeometry(5, 9, 240, 28, 1, true), beamMat(0xffdf9a, 0.35, true)); m.position.set(d.x, 120, d.z); this.group.add(m); this.beams.push(m); }
       if (v < 50) return; let n = v >= 100 ? 16 : 8; const seen = new Set();
       for (const id of w.nodesNear(d.x, d.z, 230)) { if (n <= 0) break; const a = w.nodes[id]; for (const e of a.adj) { if (n <= 0) break; const key = Math.min(id, e.to) + ',' + Math.max(id, e.to); if (seen.has(key) || e.cls > 4 || e.cls < 2) continue; seen.add(key); const b = w.nodes[e.to], l = Math.hypot(b.x - a.x, b.z - a.z); if (l < 22) continue; const dx = (b.x - a.x) / l, dz = (b.z - a.z) / l, hw = e.w / 2 + 2.4;
         for (let s = 12; s < l - 6 && n > 0; s += 26) { n--; const cx = a.x + dx * s, cz = a.z + dz * s, ax = cx - dz * hw, az = cz + dx * hw, bx = cx + dz * hw, bz = cz - dx * hw, K = Math.round(hw * 2 / 0.62); let px, py, pz;
@@ -75,12 +76,14 @@ export class Light {
   // gerbe d'étincelles dorées
   burst(x, z, n = 420, y = 2) {
     const p = new Float32Array(n * 3), vl = []; for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, u = Math.random(), s = 5 + Math.random() * 13; vl.push([Math.cos(a) * s * (1 - u) * 0.8, 9 + u * 17, Math.sin(a) * s * (1 - u) * 0.8]); p.set([x, y, z], i * 3); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); const m = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffd36b, size: 0.42, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); m.frustumCulled = false; this.G.scene.add(m); (this.bursts || (this.bursts = [])).push({ m, vl, t: 0 });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); const m = new THREE.Points(g, new THREE.PointsMaterial({ map: glowTex(), color: new THREE.Color(0xffd36b).multiplyScalar(1.8), size: 0.7, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); m.frustumCulled = false; this.G.scene.add(m); (this.bursts || (this.bursts = [])).push({ m, vl, t: 0 });
   }
 
   firework(x, y, z) { // gerbe ronde, couleur au hasard
-    const n = 150, p = new Float32Array(n * 3), vl = [], s = 11 + Math.random() * 6; for (let i = 0; i < n; i++) { const u = Math.random() * 2 - 1, a = Math.random() * 6.283, k = Math.sqrt(1 - u * u) * s * (0.85 + Math.random() * 0.2); vl.push([Math.cos(a) * k, u * s + 3, Math.sin(a) * k]); p.set([x, y, z], i * 3); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); const c = new THREE.Color([0xffc24a, 0xff5a6e, 0x6fd0ff, 0x9cff8f, 0xffffff, 0xff9a3c][Math.random() * 6 | 0]).multiplyScalar(2.2), m = new THREE.Points(g, new THREE.PointsMaterial({ color: c, size: 0.55, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); m.frustumCulled = false; this.G.scene.add(m); (this.bursts || (this.bursts = [])).push({ m, vl, t: 1.2 }); if (audio.boom) audio.boom(); return m;
+    const n = this.G.quality === 'low' ? 150 : 300, p = new Float32Array(n * 3), vl = [], s = 21 + Math.random() * 9, two = Math.random() < 0.45; for (let i = 0; i < n; i++) { const u = Math.random() * 2 - 1, a = Math.random() * 6.283, f = (two && i % 3 === 0 ? 0.5 : 1) * (0.92 + Math.random() * 0.12), k = Math.sqrt(1 - u * u) * s * f; vl.push([Math.cos(a) * k, u * s * f + 3, Math.sin(a) * k]); p.set([x, y, z], i * 3); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); const c = new THREE.Color([0xffc24a, 0xff5a6e, 0x6fd0ff, 0x9cff8f, 0xffffff, 0xff9a3c][Math.random() * 6 | 0]).multiplyScalar(2.2), m = new THREE.Points(g, new THREE.PointsMaterial({ map: glowTex(), color: c.clone().multiplyScalar(1.5), size: 1.5, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); m.frustumCulled = false;
+    const lp = new Float32Array(n * 6), lc = new Float32Array(n * 6); for (let i = 0; i < n; i++) { lp.set([x, y, z, x, y, z], i * 6); lc.set([1, 1, 1, 0, 0, 0], i * 6); } const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(lp, 3)); lg.setAttribute('color', new THREE.BufferAttribute(lc, 3)); const tr = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: c, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); tr.frustumCulled = false; m.add(tr);
+    this.G.scene.add(m); (this.bursts || (this.bursts = [])).push({ m, vl, tr, t: 1.2 }); if (audio.boom) audio.boom(); return m;
   }
 
   // ---------- fête de louange à cinq étoiles ----------
@@ -99,7 +102,7 @@ export class Light {
   update(dt, playing) {
     const G = this.G, pp = G.player.pos;
     for (const b of this.beams || []) b.material.opacity = (0.16 + 0.22 * (G.night || 0)) * (0.9 + 0.1 * Math.sin(G.time * 1.3));
-    if (this.bursts) for (let k = this.bursts.length - 1; k >= 0; k--) { const b = this.bursts[k]; b.t += dt; const a = b.m.geometry.attributes.position; for (let i = 0; i < b.vl.length; i++) { const v = b.vl[i]; v[1] -= 9.8 * dt; a.setXYZ(i, a.getX(i) + v[0] * dt, Math.max(0.1, a.getY(i) + v[1] * dt), a.getZ(i) + v[2] * dt); } a.needsUpdate = true; b.m.material.opacity = Math.max(0, 1 - b.t / 4.2); if (b.t > 4.2) { G.scene.remove(b.m); b.m.geometry.dispose(); this.bursts.splice(k, 1); } }
+    if (this.bursts) for (let k = this.bursts.length - 1; k >= 0; k--) { const b = this.bursts[k]; b.t += dt; const a = b.m.geometry.attributes.position; const l = b.tr && b.tr.geometry.attributes.position, dr = l ? Math.exp(-1.35 * dt) : 1; for (let i = 0; i < b.vl.length; i++) { const v = b.vl[i]; if (l) { v[0] *= dr; v[1] *= dr; v[2] *= dr; const q = 0.26; l.setXYZ(i * 2, a.getX(i), a.getY(i), a.getZ(i)); l.setXYZ(i * 2 + 1, a.getX(i) - v[0] * q, a.getY(i) - v[1] * q, a.getZ(i) - v[2] * q); } v[1] -= (l ? 4.6 : 9.8) * dt; a.setXYZ(i, a.getX(i) + v[0] * dt, Math.max(0.1, a.getY(i) + v[1] * dt), a.getZ(i) + v[2] * dt); } a.needsUpdate = true; if (l) l.needsUpdate = true; const op = Math.max(0, 1 - b.t / 4.2); b.m.material.opacity = b.tr ? Math.pow(op, 0.6) * (b.t > 2.8 ? 0.55 + 0.45 * Math.sin(b.t * 41) : 1) : op; if (b.tr) b.tr.material.opacity = op; if (b.t > 4.2) { G.scene.remove(b.m); b.m.geometry.dispose(); if (b.tr) b.tr.geometry.dispose(); this.bursts.splice(k, 1); } }
     if (!playing || !this.list) return;
     this.idle += dt; if (this.idle > 45 && S.stars > 0 && !this.party) S.stars = Math.max(0, S.stars - dt / 170); this.partyT -= dt;
     if (this.party) { this.party.t += dt; if (this.party.t > 21 || (this.party.t > 4 && Math.hypot(G.input.move.x, G.input.move.y) > 0.5)) this.endPraise(); else if (Math.hypot(G.input.move.x, G.input.move.y) > 0.5) G.player.override = null; }

@@ -68,8 +68,8 @@ export function wear(mat, tex) {
 // ---------- Murs : crépi photo, salissures, ombre au pied, fenêtres réellement en creux ----------
 // roughnessMap : R = zone en creux, V = rugosité, B = métal/reflet
 export function wall(mat, o = {}) {
-  const w = o.w || 12.8, h = o.h || 12.4, u = { zWet: U.wet, zSun: U.sun, zCol: { value: new THREE.Color(o.color || "#cfc4ae") }, zPl: { value: ptex('plaster_d', true) }, zPn: { value: ptex('plaster_n') } };
-  return hook(mat, `w:${!!o.recess}${w}`, u, sh => {
+  const w = o.w || 12.8, h = o.h || 12.4, N = o.glass ? 8 : 4, u = { zWet: U.wet, zSun: U.sun, zCol: { value: new THREE.Color(o.color || "#cfc4ae") }, zPl: { value: ptex('plaster_d', true) }, zPn: { value: ptex('plaster_n') } };
+  return hook(mat, `w:${!!o.recess}${w}:${N}`, u, sh => {
     sh.fragmentShader = sh.fragmentShader.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\nuniform float zWet; uniform vec3 zSun,zCol; uniform sampler2D zPl,zPn; vec2 zUv,zW; float zHole,zRev,zShade;`)
       .replace('#include <map_fragment>', `
         bool zx=abs(vWN.x)>abs(vWN.z); zW=vec2(zx?vWP.z:vWP.x,vWP.y); zUv=vMapUv; zHole=0.; zRev=0.; zShade=1.;
@@ -88,7 +88,8 @@ export function wall(mat, o = {}) {
       .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace(/texture2D\( normalMap, vNormalMapUv \)/g, 'texture2D(normalMap,zUv)').replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale; mapN.xy+=(texture2D(zPn,zW*.42).xy*2.-1.)*.55*(1.-zHole);'))
       .replace('#include <emissivemap_fragment>', `
         #ifdef USE_EMISSIVEMAP
-          { vec4 zE=texture2D(emissiveMap,zUv); totalEmissiveRadiance*=zE.rgb*(1.-zRev)*${w === 16 ? '(diffuseColor.rgb*2.2+.05)' : '(.55+diffuseColor.rgb)'}; }
+          { vec4 zE=texture2D(emissiveMap,zUv); totalEmissiveRadiance*=zE.rgb*(1.-zRev)*${w === 16 ? '(diffuseColor.rgb*2.2+.05)' : '(.55+diffuseColor.rgb)'};
+          ${w === 16 ? '' : `vec2 zq=vMapUv*${N}.; float zi=zh(floor(zq)*.37+floor(dot(vWP.xz,vWN.xz)*.2)*.131+.5), zj=fract(zi*17.31), zl=fract(zi*91.7); vec3 zc2=zl>.93?vec3(.42,.62,1.):mix(vec3(1.,.56,.22),vec3(1.,.84,.58),zl); totalEmissiveRadiance*=zc2*step(.3,zi)*(.18+1.15*zj*zj)*mix(.55,1.15,fract(zq.y));`} }
         #endif`);
     if (o.recess) sh.fragmentShader = '#define ZREC\n' + sh.fragmentShader;
   });
@@ -137,3 +138,12 @@ export function seaMat() {
   };
   m.customProgramCacheKey = () => 'sea'; return m;
 }
+
+// Faisceau de lumière : bords fondus, plus dense près de la source, poussière qui dérive
+export function beamMat(color, opacity = 0.2, up = false) {
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false, uniforms: { c: { value: new THREE.Color(color) }, o: { value: opacity }, t: U.time },
+    vertexShader: 'varying vec3 vN,vV; varying vec2 vU; varying vec3 vP; void main(){ vec4 q=modelViewMatrix*vec4(position,1.); vN=normalMatrix*normal; vV=-q.xyz; vU=uv; vP=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*q; }',
+    fragmentShader: `uniform vec3 c; uniform float o,t; varying vec3 vN,vV,vP; varying vec2 vU; void main(){ float e=abs(dot(normalize(vN),normalize(vV))); float y=${up ? '1.-vU.y' : 'vU.y'}; float d=.82+.18*sin(vP.y*.9+t*.7+vP.x*.6)*sin(vP.z*.7-t*.5+vP.y*.31); gl_FragColor=vec4(c*o*pow(e,2.4)*(.12+pow(y,1.7)*1.5)*d*2.1*smoothstep(0.,.06,y),1.); }` });
+  Object.defineProperty(m, 'opacity', { get() { return m.uniforms.o.value; }, set(v) { if (m.uniforms) m.uniforms.o.value = v; } }); return m;
+}
+let _glow; export function glowTex() { if (_glow) return _glow; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.22, 'rgba(255,255,255,.85)'); r.addColorStop(0.5, 'rgba(255,255,255,.22)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return _glow = new THREE.CanvasTexture(c); }

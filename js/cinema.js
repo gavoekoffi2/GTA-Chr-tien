@@ -71,6 +71,15 @@ export class Cinema {
   endShot() { const s = this.shot; if (!s) return; this.shot = null; ui.busy = Math.max(0, ui.busy - 1); this.bars(false); this.title(null); $('cineskip').classList.add('hidden'); if (this.G.state === 'play') $('hud').classList.remove('hidden'); this.G.player.first = true; this.voice(null); s.res(); }
   voice(name) { if (this.vo) { this.vo.pause(); this.vo = null; } audio.duck = false; if (!name || !audio.enabled() || S.lang !== 'fr') return; const a = this.vo = new Audio(`assets/voice/${name}.mp3`); a.volume = 1; audio.duck = true; a.onended = () => { audio.duck = false; }; a.play().catch(() => { audio.duck = false; }); }
 
+  // Prière filmée : têtes inclinées, mains jointes, la caméra s'approche lentement
+  prayer(on) {
+    const G = this.G, pl = G.player, mt = G.mate, near = () => [pl.ch, mt && mt.ch && !mt.riding && mt.p.distanceTo(pl.pos) < 4 ? mt.ch : null].filter(Boolean);
+    if (!on) { if (this.prT == null) return false; this.prT = null; this.endShot(); near().forEach(c => c.pray(false)); return true; }
+    if (!pl || !pl.ch || pl.vehicle || this.shot || G.state !== 'play') return false; const w = G.world, P = pl.pos, h = pl.ch.root.rotation.y; this.prT = G.time; pl.override = null; near().forEach(c => c.pray(true));
+    let a = h + 0.7; for (const o of [0.7, -0.7, 1.15, -1.15, 0.2, 1.7, -1.7, 2.5]) if ([1.2, 2.2, 3.4].every(r => w.free(P.x + Math.sin(h + o) * r, P.z + Math.cos(h + o) * r, 0.35))) { a = h + o; break; }
+    this.play([{ d: 9999, fn: (t, c) => { const u = ease(Math.min(1, (G.time - (this.prT ?? G.time)) / 9)), r = 3.3 - u * 0.9, b = a + u * 0.22; c.position.set(P.x + Math.sin(b) * r, P.y + 1.35 + u * 0.12, P.z + Math.cos(b) * r); c.lookAt(P.x, P.y + 1.02, P.z); } }], false); return true;
+  }
+
   // Générique d'ouverture d'une nouvelle partie
   async intro() {
     const G = this.G, w = G.world, m = w.poi('landmark'), k = w.poi('market'), sh = w.shore ? w.shoreZ(m.x) : m.z + 700, mx = w.id === 'lome' ? -773.7 : m.cx, mz = w.id === 'lome' ? 4.4 : m.cz, pp = G.player.pos, tod = G.tod; weather.set('clear', 400, true); G.tod = 0.166; G.forceSky(); audio.playOnce('thaxted');

@@ -134,12 +134,12 @@ export const ui = {
 
   // Prière : les lignes apparaissent une à une, puis « Amen »
   pray(lines, title) {
-    const box = this.openModal(`<h2>🙏 ${esc(title || T('pray'))}</h2><div class="prayer">${lines.map(l => `<span>${esc(l)} </span>`).join('')}</div><div class="opts" style="align-items:center"><button class="big gold" id="amen" style="min-width:200px;text-align:center;visibility:hidden">${T('amen')}</button></div>`);
+    const box = this.openModal(`<h2>🙏 ${esc(title || T('pray'))}</h2><div class="prayer">${lines.map(l => `<span>${esc(l)} </span>`).join('')}</div><div class="opts" style="align-items:center"><button class="big gold" id="amen" style="min-width:200px;text-align:center;visibility:hidden">${T('amen')}</button></div>`, 'pray'), C = window.G && window.G.cinema, film = !!(C && C.prayer && C.prayer(true)); $('modal').classList.toggle('praying', film);
     return new Promise(res => {
       const sp = box.querySelectorAll('.prayer span'); let i = 0;
       const t = setInterval(() => { if (i < sp.length) sp[i++].classList.add('show'); else { clearInterval(t); box.querySelector('#amen').style.visibility = 'visible'; } }, 1500);
       box.querySelector('.prayer').onclick = () => { while (i < sp.length) sp[i++].classList.add('show'); };
-      box.querySelector('#amen').onclick = () => { clearInterval(t); this.closeModal(); res(); };
+      box.querySelector('#amen').onclick = () => { clearInterval(t); this.closeModal(); if (film) { $('modal').classList.remove('praying'); C.prayer(false); } res(); };
     });
   },
 

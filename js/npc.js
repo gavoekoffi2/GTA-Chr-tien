@@ -102,5 +102,6 @@ export function makeItem(color = 0xf5c542) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.52, 0.16), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.55, roughness: 0.5 })); m.position.y = 1.0; m.castShadow = true; g.add(m);
   const r = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.66, 24), new THREE.MeshBasicMaterial({ color: 0xffe9a0, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })); r.rotation.x = -Math.PI / 2; r.position.y = 0.09; g.add(r);
   const b = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 14, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xffe9a0, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false })); b.position.y = 7; g.add(b);
+  r.layers.set(1); b.layers.set(1); // repères de jeu : masqués pendant les plans filmés et les photos
   g.userData.box = m; return g;
 }

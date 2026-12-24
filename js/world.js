@@ -180,9 +180,9 @@ export class World {
     else if (type === 'metal') m = new THREE.MeshStandardMaterial({ color: arg, roughness: 0.4, metalness: 0.8 });
     else if (type === 'facade' || type === 'shop') {
       const [style, color] = arg.split('|'), shop = type === 'shop';
-      const res = q === 'high' ? 1024 : 512, t = shop ? shopTex(color, this.cfg.en ? SHOPS_EN : SHOPS_FR, this.rng, res) : facadeTex(style, color, this.rng, res, rich);
+      const res = q === 'high' ? 1024 : 512, t = shop ? shopTex(color, this.cfg.en ? SHOPS_EN : SHOPS_FR, this.rng, res * (q === 'low' ? 1 : 2)) : facadeTex(style, color, this.rng, res, rich);
       m = new THREE.MeshStandardMaterial({ map: t.map, emissiveMap: t.emap, emissive: 0xffffff, emissiveIntensity: 0, normalMap: t.nmap, roughnessMap: t.rmap, metalnessMap: t.rmap, roughness: 1, metalness: 1, envMapIntensity: 1.5 });
-      m.userData.layout = t.layout; if (rich) wall(m, { recess: q === 'high', w: shop ? 16 : 12.8, h: shop ? 3.8 : 12.4, color: color === 'x' ? '#a49d93' : color });
+      m.userData.layout = t.layout; if (rich) wall(m, { recess: q === 'high', glass: style === 'glass', w: shop ? 16 : 12.8, h: shop ? 3.8 : 12.4, color: color === 'x' ? '#a49d93' : color });
       this.nightMats.push(m);
     }
     else if (type === 'wall') { const t = wallTex(arg, this.rng, !this.cfg.en); m = new THREE.MeshStandardMaterial({ map: t.map, normalMap: t.nmap, roughness: 0.93 }); if (rich) aged(m); }

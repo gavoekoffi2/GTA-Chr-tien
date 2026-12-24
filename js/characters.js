@@ -157,7 +157,16 @@ export class Character {
     const F = _f.set(0, 0, 1).applyQuaternion(this.root.getWorldQuaternion(_q1)).normalize(), left = _l.crossVectors(_up, F).normalize();
     if (o.lean) rotW(this.bone('Bip01_Spine'), left, o.lean);
     if (o.spread) { rotW(this.bone('Bip01_L_Thigh'), _up, o.spread); rotW(this.bone('Bip01_R_Thigh'), _up, -o.spread); }
-    if (o.hands) { const t = o.hands(); this.solveArm('L', t[0], left, 1); this.solveArm('R', t[1], left, -1); }
+    if (o.head) { rotW(this.bone('Bip01_Neck'), left, o.head * 0.45); rotW(this.bone('Bip01_Head'), left, o.head * 0.55); }
+    if (o.hands) { const t = o.hands(F, left); this.solveArm('L', t[0], left, 1); this.solveArm('R', t[1], left, -1); }
+  }
+  // prière : tête inclinée, mains jointes devant la poitrine (montée progressive)
+  pray(on) {
+    if (!on) { if (this.pose && this.pose.pray) this.pose = null; return; } if (this.pose) return;
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), t0 = performance.now(), ch = this;
+    this.pose = { pray: true, get head() { return 0.5 * Math.min(1, (performance.now() - t0) / 900); }, lean: 0.05, hands(F, left) {
+      const k = Math.min(1, (performance.now() - t0) / 900), e = k * k * (3 - 2 * k), H = ch.hipScale; ch.bone('Bip01_Neck').getWorldPosition(c); c.addScaledVector(F, 0.25 * H); c.y -= 0.27 * H;
+      for (const [v, s, n] of [[a, 1, 'L'], [b, -1, 'R']]) { ch.bone(`Bip01_${n}_Hand`).getWorldPosition(v); v.lerp(_t1.copy(c).addScaledVector(left, 0.034 * s), e); } return [a, b]; } };
   }
   solveArm(side, T, left, sign) {
     const up = this.bone(`Bip01_${side}_UpperArm`), fo = this.bone(`Bip01_${side}_Forearm`), ha = this.bone(`Bip01_${side}_Hand`); if (!up || !fo || !ha) return;

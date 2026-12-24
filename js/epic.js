@@ -4,7 +4,7 @@ import { S, L, save } from './state.js';
 import { ui } from './ui.js';
 import { audio } from './audio.js';
 import { weather } from './fx.js';
-import { ptex } from './surface.js';
+import { ptex, beamMat } from './surface.js';
 import { bubble } from './bubble.js';
 import { makeMarker } from './npc.js';
 import { Activities } from './activities.js';
@@ -22,10 +22,10 @@ export const EPICS = [
 Activities.EPICS = EPICS;
 
 // ---------------------------------------------------------------- décors
-function floodMesh(R) {
+export function floodMesh(R) {
   const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), a = g.createRadialGradient(128, 128, 30, 128, 128, 128); a.addColorStop(0, '#fff'); a.addColorStop(0.72, '#fff'); a.addColorStop(1, '#000'); g.fillStyle = a; g.fillRect(0, 0, 256, 256);
-  const n = ptex('water_n').clone(); n.wrapS = n.wrapT = THREE.RepeatWrapping; n.repeat.set(R / 5, R / 5); n.needsUpdate = true;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(R * 2, R * 2), new THREE.MeshStandardMaterial({ color: 0x5a4733, roughness: 0.08, metalness: 0.05, normalMap: n, normalScale: new THREE.Vector2(0.55, 0.55), alphaMap: new THREE.CanvasTexture(c), transparent: true, opacity: 0.93 })); m.rotation.x = -Math.PI / 2; m.receiveShadow = true; m.renderOrder = 2; m.userData.n = n; return m;
+  const n = ptex('water_n').clone(); n.wrapS = n.wrapT = THREE.RepeatWrapping; n.repeat.set(R / 9, R / 9); n.needsUpdate = true;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(R * 2, R * 2), new THREE.MeshStandardMaterial({ color: 0x6b5138, roughness: 0.17, metalness: 0, normalMap: n, normalScale: new THREE.Vector2(0.3, 0.3), alphaMap: new THREE.CanvasTexture(c), transparent: true, opacity: 0.93 })); m.rotation.x = -Math.PI / 2; m.receiveShadow = true; m.renderOrder = 2; m.userData.n = n; return m;
 }
 function shelter() {
   const g = new THREE.Group(), w = std(0xeef0ee), blue = new THREE.MeshStandardMaterial({ color: 0x2f7fb8, side: THREE.DoubleSide, roughness: 0.6 });
@@ -33,7 +33,7 @@ function shelter() {
   for (const x of [-1.8, 0, 1.8]) box(g, 1.5, 0.08, 0.5, std(0x8a623c), x, 0.5, -1.5); for (let i = 0; i < 6; i++) box(g, 0.45, 0.3, 0.35, std([0xb98c4f, 0x9e7440][i % 2]), 2.2 + (i % 2) * 0.1, 0.15 + (i / 2 | 0) * 0.31, 1.2 + (i % 2) * 0.4);
   const l = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffe2a6 })); l.position.set(0, 2.5, 0); g.add(l); const p = new THREE.PointLight(0xffc873, 26, 16, 1.8); p.position.copy(l.position); g.add(p); return g;
 }
-function rainbow() {
+export function rainbow() {
   const n = 96, R = 330, w = 34, p = [], uv = [], ix = []; for (let i = 0; i <= n; i++) { const a = i / n * Math.PI; for (const k of [0, 1]) { const r = R + k * w; p.push(Math.cos(a) * r, Math.sin(a) * r, 0); uv.push(k, i / n); } if (i < n) { const q = i * 2; ix.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix);
   const c = document.createElement('canvas'); c.width = 128; c.height = 64; const x = c.getContext('2d'), a = x.createLinearGradient(0, 0, 128, 0); ['168,110,255,0', '150,96,255,.75', '86,120,255,.85', '70,200,240,.85', '96,226,120,.9', '252,238,96,.95', '255,170,64,.95', '255,96,84,.85', '255,96,84,0'].forEach((q, i) => a.addColorStop(i / 8, `rgba(${q})`)); x.fillStyle = a; x.fillRect(0, 0, 128, 64);
@@ -48,8 +48,8 @@ function stage(title, sub) {
   for (const q of [-2.6, 0, 2.6]) { box(g, 0.04, 1.35, 0.04, al, q, 1.8, 2.2); box(g, 0.09, 0.09, 0.2, dk, q, 2.5, 2.3); } box(g, 1.7, 0.9, 0.7, std(0x141414, { roughness: 0.2 }), -4.6, 1.6, 0); box(g, 1.6, 0.05, 0.3, std(0xf4f4f0), -4.6, 1.95, 0.45);
   const cyl = (r, h, m, X, Y, Z) => { const q = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 22), m); q.position.set(X, Y, Z); q.castShadow = true; g.add(q); }; for (const [X, Y, r] of [[4.2, 1.6, 0.34], [4.9, 1.6, 0.28], [4.5, 2.15, 0.2], [5.1, 2.1, 0.18]]) cyl(r, 0.42, std(0xb0301f, { roughness: 0.3 }), X, Y, 0.1); cyl(0.36, 0.02, std(0xd9b24c, { metalness: 0.9, roughness: 0.25 }), 5.5, 2.45, 0);
   const bt = document.createElement('canvas'); bt.width = 8; bt.height = 128; const b = bt.getContext('2d'), gr = b.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, 'rgba(255,255,255,.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); b.fillStyle = gr; b.fillRect(0, 0, 8, 128); const bm = new THREE.CanvasTexture(bt); g.userData.beams = [];
-  [0xffc04a, 0xff5a7a, 0x59b6ff, 0xffffff, 0x9dff8a, 0xffc04a].forEach((c, i) => { const m = new THREE.Mesh(new THREE.ConeGeometry(1.9, 26, 22, 1, true).translate(0, -13, 0), new THREE.MeshBasicMaterial({ map: bm, color: c, transparent: true, opacity: 0.17, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false, fog: false })); m.position.set(-5.5 + i * 2.2, 7.3, 3.2); g.add(m); g.userData.beams.push(m); });
-  g.userData.sky = [-15, -9, 9, 15].map((X, i) => { const m = new THREE.Mesh(new THREE.ConeGeometry(4.2, 120, 24, 1, true).translate(0, -60, 0).rotateX(Math.PI), new THREE.MeshBasicMaterial({ map: bm, color: [0xffd27a, 0xfff1d0, 0xfff1d0, 0xffd27a][i], transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false, fog: false })); m.position.set(X, 0.4, -4.5); box(g, 0.7, 0.5, 0.7, dk, X, 0.25, -4.5); g.add(m); return m; });
+  [0xffc04a, 0xff5a7a, 0x59b6ff, 0xffffff, 0x9dff8a, 0xffc04a].forEach((c, i) => { const m = new THREE.Mesh(new THREE.ConeGeometry(1.9, 26, 22, 1, true).translate(0, -13, 0), beamMat(c, 0.17)); m.position.set(-5.5 + i * 2.2, 7.3, 3.2); g.add(m); g.userData.beams.push(m); });
+  g.userData.sky = [-15, -9, 9, 15].map((X, i) => { const m = new THREE.Mesh(new THREE.ConeGeometry(4.2, 120, 24, 1, true).translate(0, -60, 0).rotateX(Math.PI), beamMat([0xffd27a, 0xfff1d0, 0xfff1d0, 0xffd27a][i], 0.24)); m.position.set(X, 0.4, -4.5); box(g, 0.7, 0.5, 0.7, dk, X, 0.25, -4.5); g.add(m); return m; });
   for (const [X, c] of [[-4, 0xffb46a], [4, 0xff9a5a]]) { const p = new THREE.PointLight(c, 160, 34, 1.7); p.position.set(X, 6.2, 5.2); g.add(p); } return g;
 }
 
@@ -73,7 +73,7 @@ function impostors(G, spots) {
 // ---------------------------------------------------------------- 🌧 la grande pluie
 Activities.prototype.act_flood = async function (A) {
   const G = this.G, w = this.world, pl = G.player, o = w.poi('orphanage'), C = G.cinema, R = 88, PAST = L(['Le pasteur Mensah', 'Pastor Mensah']); if (pl.vehicle) pl.exit();
-  weather.locked = true; weather.set('storm', 9999, true); G.tod = 0.8; G.forceSky(); A.cleanup.push(() => { weather.locked = false; weather.kind = 'clear'; weather.left = 260; pl.slow = 1; });
+  weather.locked = true; weather.set('storm', 9999, true); G.tod = 0.66; G.forceSky(); A.cleanup.push(() => { weather.locked = false; weather.kind = 'clear'; weather.left = 260; pl.slow = 1; });
   const wt = this.mark(floodMesh(R)); wt.position.set(o.x, -0.2, o.z); let lvl = -0.2, tgt = 0.4, over = false;
   this.until(dt => { lvl += Math.sign(tgt - lvl) * Math.min(Math.abs(tgt - lvl), dt * 0.12); wt.position.y = lvl; wt.userData.n.offset.x = G.time * 0.03; wt.userData.n.offset.y = G.time * 0.017; const d = D(pl.pos, o); pl.slow = lvl > 0.15 && d < R * 0.86 ? 0.66 : 1; return over; }).catch(() => {});
   // l'abri, au sec
