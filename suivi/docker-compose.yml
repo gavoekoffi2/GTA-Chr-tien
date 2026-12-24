@@ -25,9 +25,10 @@ services:
       - -c
       - |
         mkdir -p /data/app && cd /data/app || exit 1
-        printf '%s  server.mjs\n%s  tableau.html\n' "$$SHA_SERVEUR" "$$SHA_TABLEAU" > empreintes
-        sha256sum -c empreintes >/dev/null 2>&1 || for f in server.mjs tableau.html; do wget -q -O "$$f" "$$SOURCE/$$f"; done
-        sha256sum -c empreintes || { sleep 20; exit 1; }
+        bon() { [ "$$(sha256sum "$$1" 2>/dev/null | cut -c1-64)" = "$$2" ]; }
+        tout() { bon server.mjs "$$SHA_SERVEUR" && bon tableau.html "$$SHA_TABLEAU"; }
+        tout || for f in server.mjs tableau.html; do wget -q -O "$$f" "$$SOURCE/$$f"; done
+        tout || { echo "empreinte incorrecte : le service ne démarre pas"; sleep 20; exit 1; }
         exec node server.mjs
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/sante"]
