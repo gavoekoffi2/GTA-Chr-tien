@@ -79,7 +79,8 @@ Puis ouvrir `http://localhost:8000`. Il peut aussi être publié tel quel sur Gi
 ## Crédits et licences
 
 - Plans des villes : © les contributeurs d'OpenStreetMap, licence ODbL.
-- Personnages et animations : Microsoft Rocketbox Avatar Library, licence MIT.
+- Personnages et animations : Microsoft Rocketbox Avatar Library, licence MIT. Visages, coiffures, tenues en wax et bazin retravaillés pour le jeu.
 - Musique : Kevin MacLeod (incompetech.com), licence Creative Commons Attribution 4.0 ; cantiques du projet Open Hymnal (domaine public).
-- Textures : Poly Haven, CC0. Texture d'eau et moteur 3D : three.js, licence MIT.
+- Matières photo-scannées et végétation : Poly Haven, CC0. Texture d'eau et moteur 3D : three.js, licence MIT.
+- Ombres de contact : N8AO, CC0. Polices : Anton et Barlow Condensed, SIL Open Font License.
 - Versets : Louis Segond 1910 et King James Version (domaine public).

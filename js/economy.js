@@ -43,7 +43,7 @@ export class Economy {
     const G = this.G, w = this.world, q = G.quality; this.nav = new Nav(w); this.dead = false;
     const keys = ['church', 'market', 'station', 'hospital', 'school', 'park', 'stadium', 'home', 'landmark', 'orphanage', 'prison', 'beach'];
     for (const k of keys) { const p = w.pois[k]; if (!p) continue; this.stands.push(Object.assign(w.roadside(p.x, p.z, 4), { poi: k })); if (['station', 'market', 'landmark', 'hospital', 'church'].includes(k)) this.ranks.push(Object.assign(w.roadside(p.x, p.z, -9), { poi: k })); }
-    const men = Object.keys(CHARACTERS).filter(k => CHARACTERS[k].g === 'm' && k !== 'enfant');
+    const men = Object.keys(CHARACTERS).filter(k => CHARACTERS[k].g === 'm' && k !== 'enfant' && k !== 'papa');
     for (let i = 0; i < (q === 'low' ? 2 : 3); i++) { const v = new Vehicle('moto', [0xb3261e, 0x1f4f9a, 0x1d6b3f][i], G.scene); v.addRider(men[(i * 3 + 1) % men.length], 0, w.id === 'cotonou' ? 5 : 0); this.units.push({ v, kind: 'zem', stand: null, busy: false }); }
     for (let i = 0; i < (q === 'low' ? 1 : 2); i++) { const v = new Vehicle('taxi', w.cfg.taxi, G.scene, { driver: true, darkBumper: true, rhd: !!w.cfg.left, plate: i }); this.units.push({ v, kind: 'taxi', stand: null, busy: false }); }
     this.assign(true);
@@ -149,7 +149,7 @@ export class Economy {
   async nextCustomer() {
     const j = this.job, w = this.world, G = this.G, pp = G.player.pos; if (!j) return; j.state = 'wait'; this.targets = [];
     let ids = w.nodesNear(pp.x, pp.z, 300).filter(i => w.comp[i] === w.mainComp && D(w.nodes[i], pp) > 110); if (!ids.length) ids = [w.nearestMain(pp.x + 150, pp.z + 60)];
-    const nd = w.nodes[ids[Math.random() * ids.length | 0]], p = w.roadside(nd.x, nd.z, 0, -1.4), people = Object.keys(CHARACTERS).filter(k => k !== 'enfant');
+    const nd = w.nodes[ids[Math.random() * ids.length | 0]], p = w.roadside(nd.x, nd.z, 0, -1.4), people = Object.keys(CHARACTERS).filter(k => k !== 'enfant' && k !== 'fillette');
     const c = await G.crowd.addStatic(people[Math.random() * people.length | 0], p.x, p.z, p.h + Math.PI / 2, 'wave_01', T.client);
     if (this.job !== j) { G.crowd.removeStatic(c); return; } j.cust = c; j.state = 'seek'; this.targets = [c];
   }

@@ -108,7 +108,7 @@ export class Traffic {
   constructor(scene, world, quality, center) {
     this.scene = scene; this.world = world; this.cars = []; this.nav = new Nav(world);
     const cfg = world.cfg, rng = Math.random, n = quality === 'low' ? 9 : quality === 'medium' ? 15 : 24, maxMoto = quality === 'low' ? 2 : quality === 'medium' ? 5 : 9, mix = MIX[world.id] || MIX.lome;
-    const people = Object.keys(CHARACTERS).filter(k => k !== 'enfant' && k !== 'afi'); let motos = 0;
+    const people = Object.keys(CHARACTERS).filter(k => k !== 'enfant' && k !== 'afi' && k !== 'fillette'); let motos = 0;
     for (let i = 0; i < n; i++) {
       let type = pickType(mix, rng()); if (type === 'moto' && motos >= maxMoto) type = rng() < 0.5 ? 'sedan' : 'hatch';
       let color = PALETTE[rng() * PALETTE.length | 0]; const o = { driver: true, shirt: [0x2d6fa3, 0xe8e8e0, 0x8a2a2a, 0x2f6b3a, 0xd9a520][rng() * 5 | 0], rhd: !!cfg.left, plate: rng() * 3 | 0 };

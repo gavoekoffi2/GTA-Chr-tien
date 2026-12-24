@@ -24,6 +24,11 @@ export const CHARACTERS = {
   sportif: { file: 'Sports_Male_03', g: 'm' },
   jeune:   { file: 'Male_Adult_17', g: 'm' },
   enfant:  { file: 'Male_Child_02', g: 'm' },
+  papa:    { file: 'Male_Adult_15', g: 'm' },
+  tonton:  { file: 'Business_Male_07', g: 'm' },
+  maman:   { file: 'Business_Female_03', g: 'f' },
+  abla:    { file: 'Female_Adult_02', g: 'f' },
+  fillette: { file: 'Female_Child_02', g: 'f' },
 };
 
 function tex(url, srgb = true) {
@@ -91,11 +96,12 @@ async function loadBase(id) {
         const n = m.name.toLowerCase();
         let kind = 'body';
         for (const k of ['head', 'opacity', 'helmet', 'hat', 'tools']) if (n.includes(k)) kind = k;
-        const mat = new THREE.MeshStandardMaterial({ roughness: 0.78, metalness: 0, name: kind });
+        const mat = new THREE.MeshStandardMaterial({ roughness: 0.78, metalness: 0, name: kind }), hd = kind === 'body' || kind === 'head';
+        if (hd) { mat.normalMap = tex(`${base}_${kind}_n.webp`, false); mat.roughnessMap = tex(`${base}_${kind}_r.webp`, false); mat.roughness = 1; }
         if (kind === 'opacity') {
-          mat.map = tex(`${base}_opacity.png`);
+          mat.map = tex(`${base}_opacity.webp`);
           mat.transparent = false; mat.alphaTest = 0.4; mat.side = THREE.DoubleSide;
-        } else mat.map = tex(`${base}_${kind}.jpg`);
+        } else mat.map = tex(`${base}_${kind}.${hd ? 'webp' : 'jpg'}`);
         return mat;
       });
       o.material = Array.isArray(o.material) ? out : out[0];
@@ -172,45 +178,55 @@ export async function createCharacter(id) {
 }
 
 // ---------- Garde-robe : recoloration des vêtements (la peau est préservée) ----------
-export const TOPS = [null, { c: '#f1f1ee' }, { c: '#b3261e' }, { c: '#1f5fa8' }, { c: '#1d7a46' }, { c: '#e2b21c' }, { c: '#6a2c91' }, { wax: 0 }, { wax: 1 }, { wax: 2 }];
-export const BOTTOMS = [null, { c: '#1b1b1f' }, { c: '#24385c' }, { c: '#c9b58c' }, { c: '#eeeeea' }, { c: '#5a3a22' }];
-const waxCache = {};
+export const TOPS = [null, { c: '#f1f1ee' }, { c: '#b3261e' }, { c: '#1f5fa8' }, { c: '#1d7a46' }, { c: '#e2b21c' }, { c: '#6a2c91' }, { wax: 0 }, { wax: 1 }, { wax: 2 }, { wax: 3 }, { wax: 4 }, { wax: 5 }, { wax: 6 }, { wax: 7 }, { c: '#2b5ea8', bz: 1 }, { c: '#e9e4d6', bz: 1 }, { c: '#6d1f35', bz: 1 }, { c: '#3f6b4f', bz: 1 }, { c: '#7a4f9a', bz: 1 }];
+export const BOTTOMS = [null, { c: '#1b1b1f' }, { c: '#24385c' }, { c: '#c9b58c' }, { c: '#eeeeea' }, { c: '#5a3a22' }, { wax: 0 }, { wax: 1 }, { wax: 2 }, { wax: 3 }, { wax: 4 }, { wax: 5 }, { wax: 6 }, { wax: 7 }];
+// pagnes wax : huit dessins originaux, cernes foncés et craquelures comme sur un vrai tissu
+const waxCache = {}, W = 512;
 export function waxCanvas(k) {
   if (waxCache[k]) return waxCache[k];
-  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d');
-  const pal = [['#1b2a6b', '#f2a900', '#ffffff', '#c8102e'], ['#b3151b', '#f6c800', '#111111', '#ffffff'], ['#0b6b3a', '#f2c230', '#7a1f17', '#fdf5d0']][k];
-  g.fillStyle = pal[0]; g.fillRect(0, 0, 128, 128);
-  if (k === 0) { for (const [x, y] of [[32, 32], [96, 96]]) for (let r = 28; r > 4; r -= 8) { g.fillStyle = pal[1 + ((r / 8) | 0) % 3]; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); } g.fillStyle = pal[2]; for (const [x, y] of [[96, 32], [32, 96]]) { g.beginPath(); g.moveTo(x, y - 18); g.lineTo(x + 18, y); g.lineTo(x, y + 18); g.lineTo(x - 18, y); g.fill(); } }
-  else if (k === 1) { for (let y = 0; y < 128; y += 32) { g.strokeStyle = pal[1 + (y / 32) % 3]; g.lineWidth = 9; g.beginPath(); for (let x = 0; x <= 128; x += 16) g.lineTo(x, y + 8 + ((x / 16) % 2) * 16); g.stroke(); } }
-  else { for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { g.fillStyle = pal[1 + (i + j) % 3]; g.beginPath(); g.ellipse(i * 32 + 16, j * 32 + 16, 13, 7, (i + j) % 2 ? 0.8 : -0.8, 0, 7); g.fill(); } }
+  const cv = document.createElement('canvas'); cv.width = cv.height = W; const g = cv.getContext('2d'); let sd = 11 + k * 97; const r = () => (sd = sd * 16807 % 2147483647) / 2147483647, T = Math.PI * 2;
+  const P = [['#16246b', '#e89a12', '#f4efe2', '#b3201f'], ['#a5161d', '#eab30c', '#14110f', '#f6eeda'], ['#0c5b36', '#e8b525', '#6d1a15', '#f7eecb'], ['#d9791a', '#4a1a10', '#f7e3b0', '#1d5a6b'], ['#0f6d7c', '#f3d9a0', '#7b1538', '#f08a24'], ['#4b1d5e', '#f0a020', '#f5e6d2', '#d13a5a'], ['#f0c21b', '#1a2f6d', '#b3261e', '#ffffff'], ['#1c1c22', '#d8621b', '#f2e2bd', '#2f8f78']][k];
+  g.fillStyle = P[0]; g.fillRect(0, 0, W, W); g.lineJoin = 'round';
+  const tile = (f, n = 1) => { const c = W / n; for (let j = -1; j <= n; j++) for (let i = -1; i <= n; i++) { g.save(); g.translate(i * c, j * c); f(c, (i + n) % n, (j + n) % n); g.restore(); } }, disc = (x, y, q, c, o = '#120d0a') => { g.fillStyle = c; g.beginPath(); g.arc(x, y, q, 0, T); g.fill(); if (o) { g.strokeStyle = o; g.lineWidth = 3; g.stroke(); } };
+  const petal = (n, a, b, w, c, o = '#120d0a') => { for (let i = 0; i < n; i++) { g.save(); g.rotate(i / n * T); g.beginPath(); g.moveTo(0, -a); g.quadraticCurveTo(w, -(a + b) / 2, 0, -b); g.quadraticCurveTo(-w, -(a + b) / 2, 0, -a); g.fillStyle = c; g.fill(); if (o) { g.strokeStyle = o; g.lineWidth = 2.5; g.stroke(); } g.restore(); } };
+  if (k === 0) tile((c, i, j) => { g.translate(c / 2, c / 2); disc(0, 0, c * 0.46, P[1]); disc(0, 0, c * 0.38, P[2]); petal(16, c * 0.2, c * 0.37, c * 0.05, P[3]); disc(0, 0, c * 0.19, P[0]); for (let q = 0; q < 10; q++) disc(Math.cos(q * 0.628) * c * 0.13, Math.sin(q * 0.628) * c * 0.13, c * 0.022, P[2], null); disc(0, 0, c * 0.06, P[1]); g.translate(c / 2, c / 2); petal(4, 0, c * 0.17, c * 0.07, P[2]); }, 2);
+  else if (k === 1) { for (let y = -64; y < W + 64; y += 128) { [[P[2], 58, 0], [P[1], 42, 0], [P[0], 26, 0], [P[3], 9, 0]].forEach(([c, w]) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); for (let x = -64; x <= W + 64; x += 64) g.lineTo(x, y + ((x / 64) & 1 ? 40 : -10)); g.stroke(); }); for (let x = 0; x < W; x += 64) disc(x + 32, y + 72, 8, P[1]); } }
+  else if (k === 2) tile((c, i, j) => { g.translate(c / 2, c / 2); g.rotate((i + j) & 1 ? 0.8 : -0.8); g.beginPath(); g.moveTo(0, -c * 0.46); g.bezierCurveTo(c * 0.38, -c * 0.2, c * 0.3, c * 0.25, 0, c * 0.46); g.bezierCurveTo(-c * 0.3, c * 0.25, -c * 0.38, -c * 0.2, 0, -c * 0.46); g.fillStyle = (i + j) & 1 ? P[1] : P[2]; g.fill(); g.strokeStyle = P[3]; g.lineWidth = 5; g.stroke(); g.lineWidth = 3; for (let q = -3; q < 4; q++) { g.beginPath(); g.moveTo(0, q * c * 0.1 + 8); g.quadraticCurveTo(c * 0.1, q * c * 0.1, c * 0.19, q * c * 0.1 - 14); g.moveTo(0, q * c * 0.1 + 8); g.quadraticCurveTo(-c * 0.1, q * c * 0.1, -c * 0.19, q * c * 0.1 - 14); g.stroke(); } g.beginPath(); g.moveTo(0, -c * 0.44); g.lineTo(0, c * 0.44); g.stroke(); }, 3);
+  else if (k === 3) { const R = 64; for (let j = 9; j >= -1; j--) for (let i = -1; i <= 4; i++) { const x = i * R * 2 + (j & 1 ? R : 0), y = j * 64; [[1, P[1]], [0.86, P[2]], [0.68, P[0]], [0.48, P[1]], [0.3, P[3]]].forEach(([q, c]) => disc(x, y, R * q, c, null)); } }
+  else if (k === 4) tile((c, i, j) => { g.translate(c / 2, c / 2); petal(12, c * 0.1, c * 0.48, c * 0.075, (i + j) & 1 ? P[1] : P[3]); petal(12, c * 0.08, c * 0.3, c * 0.05, P[2]); disc(0, 0, c * 0.1, P[1]); disc(0, 0, c * 0.045, P[2]); }, 2);
+  else if (k === 5) tile((c, i, j) => { const d = (q, col) => { g.fillStyle = col; g.beginPath(); g.moveTo(c / 2, c / 2 - q); g.lineTo(c / 2 + q, c / 2); g.lineTo(c / 2, c / 2 + q); g.lineTo(c / 2 - q, c / 2); g.fill(); }; d(c * 0.5, P[1]); d(c * 0.41, P[0]); d(c * 0.33, P[3]); d(c * 0.22, P[2]); d(c * 0.12, P[0]); for (const [x, y] of [[0, 0], [c, 0], [0, c], [c, c]]) { disc(x, y, c * 0.12, P[2]); disc(x, y, c * 0.06, P[3]); } }, 4);
+  else if (k === 6) { const c = 128; tile((c2, i, j) => { const v = (i + j) & 1; g.fillStyle = v ? P[1] : P[0]; g.fillRect(0, 0, c2, c2); for (let q = 0; q < 4; q++) { g.fillStyle = [P[2], P[3], v ? P[0] : P[1], P[2]][q]; if (v) g.fillRect(0, q * 32 + 9, c2, 12); else g.fillRect(q * 32 + 9, 0, 12, c2); } }, W / c); }
+  else tile((c, i, j) => { g.translate(c / 2, c / 2); g.fillStyle = P[1]; g.beginPath(); for (let q = 0; q <= 60; q++) { const a = q / 60 * T, R = c * (0.4 + 0.05 * Math.cos(a * 10)); g.lineTo(Math.cos(a) * R, Math.sin(a) * R); } g.fill(); g.strokeStyle = P[2]; g.lineWidth = 4; for (let q = 1; q < 6; q++) { g.beginPath(); for (let s = 0; s <= 50; s++) { const a = s / 50 * T; g.lineTo(Math.cos(a) * c * 0.066 * q, Math.sin(a) * c * 0.066 * q); } g.stroke(); } disc(0, 0, c * 0.1, P[3]); g.translate(c / 2, c / 2); petal(8, c * 0.03, c * 0.16, c * 0.04, P[2]); disc(0, 0, c * 0.03, P[3]); }, 3);
+  g.strokeStyle = 'rgba(15,10,8,.28)'; g.lineWidth = 1; for (let q = 0; q < 46; q++) { let x = r() * W, y = r() * W, a = r() * T; g.beginPath(); g.moveTo(x, y); for (let s = 0; s < 9; s++) { a += (r() - 0.5) * 1.1; x += Math.cos(a) * 13; y += Math.sin(a) * 13; g.lineTo(x, y); } g.stroke(); }
   return (waxCache[k] = cv);
 }
 const imgCache = {};
 function loadImage(url) { return imgCache[url] || (imgCache[url] = new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; })); }
 const outfitCache = new Map();
-export async function applyOutfit(ch, top, bottom) {
-  const def = ch.def, k = `${def.file}|${top}|${bottom}`;
+export async function applyOutfit(ch, top, bottom, size = 0) {
+  const def = ch.def, k = `${def.file}|${top}|${bottom}|${size}`;
   let texP = outfitCache.get(k);
   if (!texP) {
     texP = (async () => {
-      const img = await loadImage(`assets/chars/${def.file}_body.jpg`), N = 1024;
+      const img = await loadImage(`assets/chars/${def.file}_body.webp`), N = size || (matchMedia('(pointer: coarse)').matches ? 1024 : 2048);
       const cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, N, N);
       const T = TOPS[top], B = BOTTOMS[bottom];
       if (T || B) {
-        const id = g.getImageData(0, 0, N, N), d = id.data, reg = new Uint8Array(N * N); const sum = [0, 0, 0], cnt = [0, 0, 0];
+        // masque de peau préparé à l'avance (canal rouge de la carte de rugosité)
+        const sk = document.createElement('canvas'); sk.width = sk.height = N; const sg = sk.getContext('2d', { willReadFrequently: true }); sg.drawImage(await loadImage(`assets/chars/${def.file}_body_r.webp`), 0, 0, N, N); const skin = sg.getImageData(0, 0, N, N).data, fem = def.g === 'f', sl = def.file === 'Female_Adult_11' ? 0.6 : def.file === 'Female_Child_02' ? 0.63 : 0.5;
+        const id = g.getImageData(0, 0, N, N), d = id.data, reg = new Uint8Array(N * N), long = def.file === 'Male_Adult_15' || def.file === 'Female_Child_02'; const sum = [0, 0, 0], cnt = [0, 0, 0];
         for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
           const u = x / N, v = y / N, side = u < 0.33 || u > 0.67; let r = 0;
-          if (!side) r = v > 0.04 && v < 0.84 ? 1 : 0; else if (v < 0.42) r = 2; else if (v < 0.8) r = 1;
-          if (!r) continue; const i = (y * N + x) * 4, R = d[i], G = d[i + 1], Bl = d[i + 2], mx = Math.max(R, G, Bl), mn = Math.min(R, G, Bl);
-          if (mx < 10) continue; const sat = mx ? (mx - mn) / mx : 0;
-          if (R > G && G >= Bl && sat > 0.22 && sat < 0.78 && mx > 60 && (R - Bl) > 28 && (R - G) < (R - Bl) * 0.75 && (R - G) > 6) continue; // peau
+          if (!side) r = long || (v > 0.04 && v < 0.84) ? 1 : 0; else if (fem) r = v < 0.275 ? 0 : v < sl ? 1 : 2; else if (v < 0.42) r = T && T.bz ? 1 : 2; else if (v < 0.8) r = v > 0.68 && u > 0.2 && u < 0.8 ? 0 : 1;
+          if (!r) continue; const i = (y * N + x) * 4, R = d[i], G = d[i + 1], Bl = d[i + 2], mx = Math.max(R, G, Bl);
+          if (mx < 7 || skin[i] > 90) continue;
           reg[y * N + x] = r; sum[r] += 0.3 * R + 0.59 * G + 0.11 * Bl; cnt[r]++;
         }
         const col = c => { const n = parseInt(c.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
-        const tc = T && T.c ? col(T.c) : null, bc = B ? col(B.c) : null, wax = T && T.wax !== undefined ? waxCanvas(T.wax).getContext('2d').getImageData(0, 0, 128, 128).data : null;
+        const tc = T && T.c ? col(T.c) : null, bc = B && B.c ? col(B.c) : null, wx = o => (o && o.wax !== undefined ? waxCanvas(o.wax).getContext('2d').getImageData(0, 0, W, W).data : null), wt = wx(T), wb = wx(B), ws = 2048 / N;
         const avg = [1, (sum[1] / (cnt[1] || 1)) || 1, (sum[2] / (cnt[2] || 1)) || 1];
         for (let p = 0; p < N * N; p++) { const r = reg[p]; if (!r || (r === 1 && !T) || (r === 2 && !B)) continue; const i = p * 4, lum = 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2], f = Math.max(0.3, Math.min(1.35, lum / avg[r])) * 0.82;
-          let c = r === 1 ? tc : bc; if (r === 1 && wax) { const x = p % N, y = (p / N) | 0, wi = (((y * 0.6) & 127) * 128 + ((x * 0.6) & 127)) * 4; c = [wax[wi], wax[wi + 1], wax[wi + 2]]; }
+          let c = r === 1 ? tc : bc; const wax = r === 1 ? wt : wb; if (wax) { const x = p % N, y = (p / N) | 0, wi = (((y * ws) & 511) * W + ((x * ws) & 511)) * 4; c = [wax[wi], wax[wi + 1], wax[wi + 2]]; }
           d[i] = Math.min(255, c[0] * f); d[i + 1] = Math.min(255, c[1] * f); d[i + 2] = Math.min(255, c[2] * f); }
         g.putImageData(id, 0, 0);
       }

@@ -1,6 +1,5 @@
 // Zion City — boucle principale.
 import * as THREE from 'three';
-import { Sky } from 'three/addons/objects/Sky.js';
 import { S, L, load, save, reset } from './state.js';
 import { ui, T, esc } from './ui.js';
 import { World, CITIES, rng32 } from './world.js';
@@ -14,6 +13,8 @@ import { Economy, PRICE, fmt } from './economy.js';
 import { Activities, makeIcon, scaleIcon } from './activities.js';
 import { Jobs, upgradeVehicle } from './jobs.js';
 import { audio, STATIONS, CREDITS } from './audio.js';
+import { Lighting } from './lighting.js';
+import { fx, weather } from './fx.js';
 import { WALK_MISSIONS, CITY_MISSIONS, VERSES, GRADES, SCROLLS, GREETINGS } from './content.js';
 
 const $ = id => document.getElementById(id);
@@ -58,42 +59,27 @@ const canvas = $('game');
 let Q = 'high';
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
+G.renderer = renderer;
 const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.25, 1200);
-const sky = new Sky(); sky.scale.setScalar(6000); G.scene.add(sky);
-const sun = new THREE.DirectionalLight(0xfff1dc, 3); G.scene.add(sun, sun.target);
-const hemi = new THREE.HemisphereLight(0xbcd6ff, 0x8a7458, 0.6); G.scene.add(hemi);
-G.scene.fog = new THREE.Fog(0xc9d8e6, 120, 700);
-const pmrem = new THREE.PMREMGenerator(renderer); const skyScene = new THREE.Scene(); const sky2 = new Sky(); sky2.scale.setScalar(1000); skyScene.add(sky2);
-let envRT = null, envTimer = 99;
-const sunDir = new THREE.Vector3();
+const light = G.sky = new Lighting(G, renderer, camera); light.onNight = setVehicleNight; fx.init(renderer, G.scene, camera); G.cam = camera; G.weather = weather; G.fx = fx;
 
+// la définition s'adapte à la machine : on garde la fluidité avant tout
+let dyn = 1; const cap = () => (Q === 'high' ? 2 : Q === 'medium' ? 1.5 : 1);
+function setRatio() { renderer.setPixelRatio(Math.min(devicePixelRatio || 1, cap()) * dyn); resize(); }
 function applyQuality() {
-  const s = S.settings.quality; Q = params.get('q') || (s !== 'auto' ? s : (matchMedia('(pointer: coarse)').matches ? 'medium' : 'high')); G.quality = Q;
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, Q === 'high' ? 2 : Q === 'medium' ? 1.5 : 1));
-  renderer.shadowMap.enabled = Q !== 'low'; renderer.shadowMap.type = THREE.PCFShadowMap; sun.castShadow = Q !== 'low';
-  const ms = Q === 'high' ? 2048 : 1024; if (sun.shadow.mapSize.x !== ms) { sun.shadow.mapSize.set(ms, ms); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
-  const c = sun.shadow.camera, r = Q === 'high' ? 55 : 38; c.left = c.bottom = -r; c.right = c.top = r; c.near = 1; c.far = 400; c.updateProjectionMatrix(); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05;
-  const far = Q === 'high' ? 760 : Q === 'medium' ? 520 : 360; G.scene.fog.near = far * 0.45; G.scene.fog.far = far; camera.far = far + 60; camera.updateProjectionMatrix();
-  resize();
+  const s = S.settings.quality; Q = params.get('q') || (s !== 'auto' ? s : (matchMedia('(pointer: coarse)').matches ? 'medium' : 'high')); G.quality = Q; dyn = 1; perf.n = 0; perf.step = 0;
+  light.quality(Q); fx.setQuality(Q); setRatio();
 }
-function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); fx.resize(); }
 addEventListener('resize', resize);
-
-G.forceSky = () => updateSky(0, true);
-function updateSky(dt, force) {
-  G.tod = (G.tod + dt / 780) % 1;
-  const sv = Math.sin((G.tod - 0.25) * Math.PI * 2) * 0.9 + 0.6, el = Math.max(-0.25, Math.min(1.2, sv * 0.85)), az = 0.6 + G.tod * 2.2;
-  const day = THREE.MathUtils.smoothstep(sv, -0.05, 0.35), night = 1 - THREE.MathUtils.smoothstep(sv, -0.12, 0.12);
-  sunDir.setFromSphericalCoords(1, Math.PI / 2 - Math.max(0.06, el), az);
-  const u = sky.material.uniforms; u.sunPosition.value.setFromSphericalCoords(1, Math.PI / 2 - el, az); u.turbidity.value = 5; u.rayleigh.value = 1.3 + (1 - day) * 1.5; u.mieCoefficient.value = 0.006; u.mieDirectionalG.value = 0.8;
-  sun.intensity = 0.2 + day * 2.3; sun.color.setHSL(0.09, 0.35 + (1 - day) * 0.4, 0.5 + day * 0.42); hemi.intensity = 0.28 + day * 0.34;
-  renderer.toneMappingExposure = 0.4 + day * 0.12 + night * 0.25;
-  G.scene.fog.color.setRGB(0.1 + day * 0.56, 0.13 + day * 0.63, 0.2 + day * 0.68);
-  G.night = night; if (G.world) G.world.setNight(night); setVehicleNight(night);
-  envTimer += dt;
-  if (force || envTimer > (Q === 'low' ? 60 : 20)) { envTimer = 0; const u2 = sky2.material.uniforms; for (const k of ['sunPosition', 'turbidity', 'rayleigh', 'mieCoefficient', 'mieDirectionalG']) { if (u2[k].value.copy) u2[k].value.copy(u[k].value); else u2[k].value = u[k].value; }
-    const rt = pmrem.fromScene(skyScene, 0, 1, 2000); if (envRT) envRT.dispose(); envRT = rt; G.scene.environment = rt.texture; G.scene.environmentIntensity = 0.4; }
+const perf = { t: 0, n: 0, step: 0, on: !params.get('q') };
+function watchPerf(raw) { // si l'image ralentit durablement, on allège par étapes : définition, occlusion, effets
+  if (!perf.on || document.hidden || raw > 0.4) return; perf.t += raw; if (++perf.n < 90) return; const ms = perf.t / perf.n * 1000; perf.t = perf.n = 0;
+  if (ms > 27 && perf.step < 5) { perf.step++; if (perf.step === 3) fx.setAO(false); else if (perf.step === 5) { fx.on = false; } else { dyn *= 0.82; setRatio(); } }
 }
+const draw = () => fx.render(G.night || 0);
+G.forceSky = () => light.update(0, true);
+const updateSky = (dt, force) => { light.update(dt, force); };
 
 // ---------- Ville ----------
 const progress = (p, text) => { $('loadbar').style.width = Math.round(p * 100) + '%'; if (text) $('loadtext').textContent = text; };
@@ -112,7 +98,7 @@ async function enterCity(id, spawn) {
   if (!G.player.ch) await setCharacter(S.char);
   G.player.teleport(f.x, f.z, sp.face !== undefined ? sp.face + Math.PI : 0);
   G.crowd = new Crowd(G.scene, world, Q); await G.crowd.init(G.player.pos); progress(0.85);
-  G.traffic = new Traffic(G.scene, world, Q, G.player.pos);
+  G.traffic = new Traffic(G.scene, world, Q, G.player.pos); if (!weather.G) weather.init(G);
   if (S.owned.moto) G.spawnOwn('moto'); if (S.owned.car) G.spawnOwn('sedan');
   placeScrolls();
   G.eco = new Economy(G); await G.eco.setup();
@@ -291,15 +277,15 @@ function interact() {
 function frame() {
   requestAnimationFrame(frame);
   if (G.hold) return; // tournage image par image (bande-annonce)
-  const dt = Math.min(0.05, clock.getDelta());
-  if (G.paused) { if (G.input.take('KeyP') || G.input.take('Escape')) resumeGame(); renderer.render(G.scene, camera); return; }
+  const raw = clock.getDelta(), dt = Math.min(0.05, raw);
+  if (G.paused) { if (G.input.take('KeyP') || G.input.take('Escape')) resumeGame(); draw(); return; }
   G.time += dt;
-  if (!G.world || !G.player || G.switching) { renderer.render(G.scene, camera); return; }
+  if (!G.world || !G.player || G.switching) return; // l'écran de chargement couvre la scène
   const pl = G.player, inp = G.input, eco = G.eco, playing = G.state === 'play'; inp.update();
   if (ui.busy && (inp.take('KeyE') || inp.take('Space') || inp.take('Enter'))) ui.advance();
   const frozen = !playing || ui.busy > 0;
   if (playing && !ui.busy && inp.take('Tab')) phone(0);
-  if (playing && !ui.busy && (inp.take('KeyP') || inp.take('Escape'))) { pauseGame(); renderer.render(G.scene, camera); return; }
+  if (playing && !ui.busy && (inp.take('KeyP') || inp.take('Escape'))) { pauseGame(); draw(); return; }
   if (G.state === 'menu') pl.yaw += dt * 0.06;
   const peds = G.crowd.obstacles(), units = eco.vehicles(), evCar = G.act.event && G.act.event.car ? [G.act.event.car] : [], all = G.traffic.cars.concat(G.vehicles, units, evCar);
   pl.pedBrake = false; pl.update(dt, inp, frozen, all, pl.vehicle ? peds : []);
@@ -329,13 +315,11 @@ function frame() {
     if (ui.touch) { ui.show('tb-job', !!own); ui.show('tb-horn', !!pl.vehicle); }
   }
   if (G.goalT && playing) { goal.visible = true; goal.position.set(G.goalT.x, 0, G.goalT.z); goal.userData.dia.rotation.y += dt * 2; } else goal.visible = false;
-  G.world.update(dt, G.time); updateSky(dt);
-  sun.target.position.set(pl.pos.x, 0, pl.pos.z); sun.position.copy(sunDir).multiplyScalar(180).add(sun.target.position);
-  sky.position.copy(camera.position);
+  G.eye = camera.position; weather.update(dt, playing); G.world.update(dt, G.time); updateSky(dt); light.follow(pl.pos); if (playing) watchPerf(raw);
   const ac = audio.ctxState; ac.inVehicle = !!pl.vehicle; ac.speed = pl.speed; ac.moto = !!(pl.vehicle && pl.vehicle.isMoto); ac.busy = ui.busy > 0; ac.night = G.night || 0; ac.shore = G.world.shore ? Math.max(0, 1 - Math.max(0, G.world.shoreZ(pl.pos.x) - pl.pos.z) / 160) : 0; audio.update(dt);
   mmT -= dt; if (mmT <= 0 && playing) { mmT = 0.1; drawMinimap(); }
   saveT += dt; if (saveT > 12 && playing && !m.active && !eco.ride) { saveT = 0; S.pos = { c: S.city, x: pl.pos.x, z: pl.pos.z }; save(); }
-  renderer.render(G.scene, camera);
+  draw();
 }
 
 // ---------- Démarrage ----------
