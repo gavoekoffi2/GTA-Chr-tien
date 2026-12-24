@@ -1,0 +1,15 @@
+// node render5.cjs events | stills 1,2,3 [dossier] | video sortie.mp4 de à
+const { chromium } = require('playwright'); const { spawn } = require('child_process'); const fs = require('fs'), http = require('http'), path = require('path');
+const [mode, a, from, to] = process.argv.slice(2), W = 1920, H = 1080, ROOT = __dirname + '/page', MT = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.jpg': 'image/jpeg', '.woff2': 'font/woff2' };
+(async () => {
+  const srv = http.createServer((q, r) => { const u = decodeURIComponent(q.url.split('?')[0]), f = u.startsWith('/vendor/') ? path.join(__dirname, '../../vendor/three', u.slice(8)) : u.startsWith('/raw/') ? path.join(__dirname, 'view', u.slice(5)) : u.startsWith('/small/') ? path.join(__dirname, u) : path.join(ROOT, u); fs.readFile(f, (e, b) => { if (e) { r.writeHead(404); r.end(); } else { r.writeHead(200, { 'Content-Type': MT[path.extname(f)] || 'application/octet-stream' }); r.end(b); } }); }).listen(0); const port = srv.address().port;
+  const br = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await (await br.newContext({ viewport: { width: W, height: H } })).newPage();
+  const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+  await p.goto(`http://localhost:${port}/index.html`); try { await p.waitForFunction('window.READY === true', null, { timeout: 60000 }); } catch (e) { console.log('PAS PRÊT', errs); process.exit(1); }
+  const end = async () => { console.log('erreurs', errs.length, [...new Set(errs)].slice(0, 8)); await br.close(); srv.close(); };
+  if (mode === 'events') { fs.writeFileSync(__dirname + '/events5.json', JSON.stringify(await p.evaluate(() => ({ events: EVENTS, dur: DURATION })))); return end(); }
+  if (mode === 'stills') { const d = __dirname + '/' + (from || 'st'); fs.mkdirSync(d, { recursive: true }); for (const t of a.split(',')) { const t0 = Date.now(); await p.evaluate(t => seekAsync(t), +t); await p.screenshot({ path: `${d}/${(+t).toFixed(2).padStart(6, '0')}.jpg`, type: 'jpeg', quality: 88 }); if (process.env.V) console.log(t, Date.now() - t0 + 'ms'); } return end(); }
+  const dur = await p.evaluate(() => DURATION), f0 = Math.round((+from || 0) * 30), f1 = Math.round((+to || dur) * 30), ff = spawn('ffmpeg', ['-y', '-v', 'error', '-f', 'image2pipe', '-framerate', '30', '-c:v', 'mjpeg', '-i', '-', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '10', '-pix_fmt', 'yuv420p', '-threads', '1', a], { stdio: ['pipe', 'inherit', 'inherit'] }), t0 = Date.now();
+  for (let i = f0; i < f1; i++) { await p.evaluate(t => seekAsync(t), i / 30); const b = await p.screenshot({ type: 'jpeg', quality: 94 }); if (!ff.stdin.write(b)) await new Promise(r => ff.stdin.once('drain', r)); if ((i - f0) % 60 === 0) console.log(i, '/', f1, Math.round((Date.now() - t0) / 1000) + 's'); }
+  ff.stdin.end(); await new Promise(r => ff.on('close', r)); console.log('fini', a); await end();
+})();

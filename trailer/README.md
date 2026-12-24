@@ -1,4 +1,12 @@
-## Version 4 (actuelle) — les missions
+## Version 5 (actuelle) — vidéo de sortie en motion design
+
+- `ZionCity_Sortie_v5_HD.mp4` (1920×1080, 1 min 53) et `ZionCity_Sortie_v5_WhatsApp.mp4` (1280×720, < 10 Mo).
+- 28 plans filmés dans le vrai jeu à Lomé, étoiles et logo en 3D, transitions, textes calés mot par mot sur la voix.
+- Aucun lien affiché : la voix invite à essayer gratuitement, le lien accompagne la publication.
+- Musique : « Kumasi Groove » et « Thaxted », Kevin MacLeod (incompetech.com), licence Creative Commons BY 4.0 (à garder dans la description).
+- Sources et mode d'emploi : `source-v5/`.
+
+## Version 4 — les missions
 
 - `ZionCity_BandeAnnonce_v4_HD.mp4` (1920×1080, 2 min 24) et `ZionCity_BandeAnnonce_v4_WhatsApp.mp4` (1280×720, < 10 Mo).
 - Nouvelle séquence « Missions, comme dans San Andreas » : ambulancier, contrat zémidjan / taxi avec un patron, comptes du soir, courses de moto, jeux publics et quiz bibliques sur la place de l'Indépendance, boutique (améliorations, investissements, dons), prière du matin, jeûne, culte du soir.
