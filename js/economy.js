@@ -168,7 +168,7 @@ export class Economy {
       if (D(j.dest, pp) < 9 && Math.abs(v.speed) < 1.3) {
         const c = j.cust; j.cust = null; c.ch.pose = null; G.scene.add(c.ch.root); const f = w.freeNear(v.pos.x + Math.cos(v.heading) * 1.4, v.pos.z - Math.sin(v.heading) * 1.4, 0.4); c.ch.root.position.set(f.x, w.groundY(f.x, f.z), f.z); c.ch.root.rotation.set(0, Math.atan2(v.pos.x - f.x, v.pos.z - f.z), 0); c.ch.currentName = null; c.ch.play('wave_01', 0.2); setTimeout(() => c.ch.dispose(), 5000);
         const fare = r25((v.isMoto ? 150 : 300) + j.len * (v.isMoto ? 0.55 : 0.9)), tip = j.bumps === 0 ? r25(fare * 0.15 * (G.jobs ? G.jobs.tipMul() : 1)) : 0; j.state = 'wait'; this.targets = [];
-        if (Math.random() < 0.14) { const extra = fare * 10; const k = await ui.choose(t('client'), t('over', { a: fmt(extra), b: fmt(fare) }), [t('giveBack'), t('keep')]); if (k === 0) { await ui.say(t('client'), t('backR')); G.reward({ love: 3, faith: 2 }, true); } else await ui.say(S.name || '…', t('keepR')); }
+        if (Math.random() < 0.14) { const extra = fare * 10; const k = await ui.choose(t('client'), t('over', { a: fmt(extra), b: fmt(fare) }), [t('giveBack'), t('keep')]); if (k === 0) { await ui.say(t('client'), t('backR')); if (G.arbre) G.arbre.seve('rendu'); G.reward({ love: 3, faith: 2 }, true); } else await ui.say(S.name || '…', t('keepR')); }
         let got = fare + tip; if (G.jobs) got = await G.jobs.onDrop(j, got); if (got) this.earn(got); j.earned += got; if (G.jobs) G.jobs.onFare(got); j.n++; S.jobs = (S.jobs || 0) + 1; if (got) ui.toast(t('paid', { p: fmt(got) }) + (tip && got >= fare + tip ? t('tip', { p: fmt(tip) }) : ''), true, 4500); save();
         if (this.job === j) this.nextCustomer();
       }

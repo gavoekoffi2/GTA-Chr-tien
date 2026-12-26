@@ -157,7 +157,7 @@ export class World {
     this.group = new THREE.Group(); scene.add(this.group);
     this.rng = rng32(cityId.length * 977 + 5);
     this.buckets = {}; this.mats = {}; this.segGrid = new Map(); this.polyGrid = new Map();
-    this.pois = {}; this.nightMats = []; this.walls = []; this.inst = { palm: [], tree: [], lamp: [], bench: [], stall: [], tank: [], rebar: [], fer: [], tas: [], bloc: [], but: [] }; this.afr = !this.cfg.style; this.terU = { zTer: { value: null }, zTo: { value: new THREE.Vector4() }, zVert: { value: 0.5 } }; this.eauU = eauVide(); this.rue = new Rue(this); this.eau = new Eau(this);
+    this.pois = {}; this.ronds = []; this.nightMats = []; this.walls = []; this.inst = { palm: [], tree: [], lamp: [], bench: [], stall: [], tank: [], rebar: [], fer: [], tas: [], bloc: [], but: [] }; this.afr = !this.cfg.style; this.terU = { zTer: { value: null }, zTo: { value: new THREE.Vector4() }, zVert: { value: 0.5 } }; this.eauU = eauVide(); this.rue = new Rue(this); this.eau = new Eau(this);
     const e = data.ext; this.ext = { x0: e[0], z0: e[1], x1: e[2], z1: e[3] };
     this.bounds = { x0: e[0] + 60, z0: e[1] + 60, x1: e[2] - 60, z1: e[3] - 60 };
     this.build();
@@ -576,6 +576,8 @@ export class World {
   free(x, z, r = 0.6, mer) { return this.segDist(x, z, r) >= r && !this.inside(x, z) && (mer || !this.shore || z < this.shoreZ(x) - 1) && !this.riverHit(x, z); }
   freeNear(x, z, r = 0.8) { if (this.free(x, z, r)) return { x, z }; for (let d = 1.5; d < 60; d += 1.5) for (let k = 0; k < 10; k++) { const a = k * 0.628 + d, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; if (this.free(px, pz, r)) return { x: px, z: pz }; } return { x, z }; }
   // repousse un cercle hors des murs ; renvoie true s'il y a eu contact
+  // les passants contournent les petits jardins ronds (l'arbre du joueur)
+  ecarte(o, r = 0.3) { let hit = false; for (const q of this.ronds) { const dx = o.x - q.x, dz = o.z - q.z, d = Math.hypot(dx, dz) || 0.01, m = q.r + r; if (d < m) { o.x = q.x + dx / d * m; o.z = q.z + dz / d * m; hit = true; } } return hit; }
   resolve(pos, r) {
     let hit = false;
     for (let it = 0; it < 2; it++) {

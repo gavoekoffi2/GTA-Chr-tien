@@ -11,6 +11,7 @@ import { fmt } from './economy.js';
 import { pulse } from './pulse.js';
 import { rng32 } from './world.js';
 import { buildCar, buildMoto } from './cars.js';
+import { temps } from './fruits.js';
 
 export const STOP = { stop: true };
 const D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -110,7 +111,7 @@ export class Activities {
     try { res = await this['act_' + a.id](this.active); } catch (e) { if (e !== STOP) { console.error(e); ui.toast('Erreur : ' + (e.message || e)); } }
     for (const f of this.active.cleanup.reverse()) { try { f(); } catch (e) { /* ignore */ } }
     this.active = null; this.waiters = []; this.targets = []; this.timer = 0; this.objective = ''; this.stopping = false; for (const s of this.spots) s.mk.visible = true; G.input.clear();
-    if (res && !this.silent) { if (res.ok) { if (res.money) G.eco.earn(res.money); G.reward(res.stats || {}); audio.sfx('win'); showBanner(t('success'), `${res.text || ''}${res.money ? '  ·  +' + fmt(res.money) : ''}${res.rec ? '  ·  ' + t('newRec') : ''}`); } else { audio.sfx('deny'); showBanner(t('fail'), res.text || '', false); } save(); }
+    if (res && !this.silent) { if (res.ok) { if (res.money) G.eco.earn(res.money); G.reward(res.stats || {}); if (G.arbre) G.arbre.seve('a_' + a.id); audio.sfx('win'); showBanner(t('success'), `${res.text || ''}${res.money ? '  ·  +' + fmt(res.money) : ''}${res.rec ? '  ·  ' + t('newRec') : ''}`); } else { audio.sfx('deny'); showBanner(t('fail'), res.text || '', false); } save(); }
     if (!this.silent && res && res.ok !== undefined) pulse.mission('a:' + a.id, a.name[0], res.ok);
     this.silent = false;
   }
@@ -134,7 +135,7 @@ export class Activities {
     const dn = new Date(), jour = dn.getFullYear() * 372 + dn.getMonth() * 31 + dn.getDate(), al = rng32(jour * 7 + w.id.length * 131 + w.id.charCodeAt(0)); cand.sort((a, b) => a - b); let path = null; for (let k = 0; k < 14 && !path; k++) { const b = cand[al() * cand.length | 0]; path = b !== undefined ? w.findPath(a0, b) : null; }
     if (!path) return { ok: false, text: '…' };
     const cps = []; let acc = 0; for (let i = 1; i < path.length; i++) { acc += D(w.nodes[path[i]], w.nodes[path[i - 1]]); if (acc > 140 || i === path.length - 1) { cps.push(w.nodes[path[i]]); acc = 0; } }
-    const len = w.pathLength(path), limit = Math.round(len / (v.model.v * 0.46) + 24), or = Math.round(limit * 0.66), ar = Math.round(limit * 0.82), cle = `${w.id}${jour}${v.type}`;
+    const len = w.pathLength(path), lim = len / (v.model.v * 0.46) + 24, or = Math.round(lim * 0.66), ar = Math.round(lim * 0.82), limit = Math.round(temps(lim)), cle = `${w.id}${jour}${v.type}`;
     const old = S.ghost && S.ghost.k === cle ? S.ghost : null, fant = old ? new Fantome(G, v, old) : null, film = []; if (fant) this.active.cleanup.push(() => fant.dispose());
     showBanner(L(['Rallye du jour', 'Rally of the day']), `🥇 ${tm(or)}   🥈 ${tm(ar)}   🥉 ${tm(limit)}${old ? `   👻 ${tm(old.t)}` : ''}`, false, 3400); await this.sleep(1.6);
     this.objective = L(['Prépare-toi…', 'Get ready…']); await this.countdown();
@@ -161,7 +162,7 @@ export class Activities {
     for (let n = 0; n < 3; n++) {
       const a = Math.random() * 6.283, p = w.roadPoint(hp.x + Math.cos(a) * 320, hp.z + Math.sin(a) * 320, 90), who = ['ouvrier', 'kodjo', 'ama', 'esi', 'edem'][Math.random() * 5 | 0];
       const pat = await this.npc(who, p.x, p.z, 'crouch_idle', ['Blessé', 'Injured person']); const mk = this.mark(makeMarker(0xc62828)); mk.position.set(pat.x, 0, pat.z);
-      let left = 140; this.targets = [pat]; showBanner(`🚑 ${L(['Urgence', 'Emergency'])} ${n + 1}/3`, L(['Un blessé t’attend !', 'An injured person needs you!']), false, 2200);
+      let left = temps(140); this.targets = [pat]; showBanner(`🚑 ${L(['Urgence', 'Emergency'])} ${n + 1}/3`, L(['Un blessé t’attend !', 'An injured person needs you!']), false, 2200);
       const got = await this.until(dt => { left -= dt; this.timer = left; this.objective = L(['Va chercher le blessé', 'Pick up the injured person']); if (left <= 0) return 'late'; if (this.inVeh(v) && D(pl.pos, pat) < 9 && Math.abs(v.speed) < 2) return 'ok'; if (!this.inVeh(v)) this.objective = L(['Remonte dans l’ambulance ! (F)', 'Get back in the ambulance! (F)']); return false; });
       this.G.scene.remove(mk); this.G.crowd.removeStatic(pat);
       if (got === 'late') { ui.toast(L(['Une autre ambulance s’en est chargée…', 'Another ambulance took care of it…'])); continue; }
@@ -178,7 +179,7 @@ export class Activities {
     const G = this.G, w = this.world, pl = G.player, items = [];
     if (pl.vehicle) pl.exit();
     for (let i = 0; i < 12; i++) { const a = Math.random() * 6.283, d = 25 + Math.random() * 120, p = w.roadPoint(A.spot.x + Math.cos(a) * d, A.spot.z + Math.sin(a) * d, 30), m = this.mark(makeItem(0x8f8f80)); m.scale.setScalar(0.8); m.position.set(p.x, w.groundY(p.x, p.z), p.z); items.push({ m, x: p.x, z: p.z }); }
-    await this.countdown(); let left = 150, el = 0;
+    await this.countdown(); let left = temps(150), el = 0;
     const r = await this.until(dt => { left -= dt; el += dt; this.timer = left; this.objective = `${L(['Déchets ramassés', 'Rubbish collected'])} ${12 - items.length}/12`; this.targets = items.slice().sort((a, b) => D(a, pl.pos) - D(b, pl.pos)).slice(0, 1);
       for (let i = items.length - 1; i >= 0; i--) { items[i].m.userData.box.rotation.y += dt * 2; if (D(items[i], pl.pos) < (pl.vehicle ? 2.6 : 1.7)) { G.scene.remove(items[i].m); items.splice(i, 1); audio.sfx('pick'); } }
       return items.length === 0 ? 'win' : left <= 0 ? 'fail' : false; });
@@ -194,9 +195,9 @@ export class Activities {
         const v = VERSES[keys[q]], others = Object.keys(VERSES).filter(k => k !== keys[q]).sort(() => Math.random() - 0.5).slice(0, 2), opts = [keys[q], ...others].sort(() => Math.random() - 0.5);
         ov.cv.style.display = 'none';
         ov.top.innerHTML = `<div class="quiz"><div class="qh">📖 ${q + 1}/8 · ⭐ ${score}</div><div class="qbar"><i></i></div><div class="scripture">${esc(L(v.text))}</div><div class="opts">${opts.map(k => `<button data-k="${k}">${esc(L(VERSES[k].ref))}</button>`).join('')}</div></div>`;
-        const bar = ov.top.querySelector('.qbar i'); let left = 12, picked = null;
+        const bar = ov.top.querySelector('.qbar i'); const T0 = temps(12); let left = T0, picked = null;
         ov.top.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { if (picked === null) picked = b.dataset.k; });
-        const r = await this.until(dt => { left -= dt; bar.style.width = Math.max(0, left / 12 * 100) + '%'; return picked !== null ? 'pick' : left <= 0 ? 'late' : false; });
+        const r = await this.until(dt => { left -= dt; bar.style.width = Math.max(0, left / T0 * 100) + '%'; return picked !== null ? 'pick' : left <= 0 ? 'late' : false; });
         const good = r === 'pick' && picked === keys[q]; if (good) { score++; audio.sfx('coin'); } else audio.sfx('deny');
         ov.top.querySelectorAll('[data-k]').forEach(b => { b.disabled = true; if (b.dataset.k === keys[q]) b.classList.add('ok'); else if (b.dataset.k === picked) b.classList.add('ko'); });
         await this.sleep(1.1);
@@ -305,7 +306,7 @@ export class Activities {
     e.state = 'return'; e.thief.ch.play('idle_neutral_01', 0.3); if (e.icon) { e.icon.visible = true; e.icon.position.set(e.victim.x, 4.2, e.victim.z); } e.busy = false;
   }
   async thiefReturn() { const e = this.event; e.busy = true; await ui.say(L(e.victim.name), L(['Mon sac ! Il y avait tout l’argent du loyer dedans. Que Dieu te bénisse ! Tiens, prends ceci.', 'My bag! All my rent money was in it. God bless you! Here, take this.'])); e.busy = false; this.eventDone(L(['Sac rendu à sa propriétaire', 'Bag returned to its owner']), 500, { love: 3 }); }
-  eventDone(text, money, stats) { const G = this.G; if (money) G.eco.earn(money); G.reward(stats); audio.sfx('win'); showBanner(t('eventDone'), `${text}${money ? '  ·  +' + fmt(money) : ''}`); const e = this.event; e.state = 'done'; for (const n of e.npcs) { n.follow = false; n.ch.play('wave_01', 0.3); } setTimeout(() => { if (this.event === e) this.clearEvent(); }, 6000); this.nextEvent = 70 + Math.random() * 60; S.deeds = (S.deeds || 0) + 1; save(); }
+  eventDone(text, money, stats) { const G = this.G; if (money) G.eco.earn(money); G.reward(stats); if (G.arbre) G.arbre.seve('e_' + this.event.kind); audio.sfx('win'); showBanner(t('eventDone'), `${text}${money ? '  ·  +' + fmt(money) : ''}`); const e = this.event; e.state = 'done'; for (const n of e.npcs) { n.follow = false; n.ch.play('wave_01', 0.3); } setTimeout(() => { if (this.event === e) this.clearEvent(); }, 6000); this.nextEvent = 70 + Math.random() * 60; S.deeds = (S.deeds || 0) + 1; save(); }
   updateEvent(dt) {
     const e = this.event, G = this.G, w = this.world, pl = G.player, pp = pl.pos; if (!e || e.state === 'done') return; e.t += dt;
     if (e.icon && e.icon.visible) scaleIcon(e.icon, G.player.cam, 2);

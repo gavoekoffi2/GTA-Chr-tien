@@ -7,6 +7,7 @@ import { makeMarker, makeItem } from './npc.js';
 import { audio } from './audio.js';
 import { makeIcon, scaleIcon } from './activities.js';
 import { pulse } from './pulse.js';
+import { temps } from './fruits.js';
 
 const CANCEL = { cancel: true };
 const TXT = {
@@ -74,7 +75,7 @@ export class Missions {
       async npc(char, where, name, o = {}) { chk(); const p = self.at(where, o), pp = G.player.pos, n = await G.crowd.addStatic(char, p.x, p.z, Math.atan2(pp.x - p.x, pp.z - p.z), o.anim, name); m.npcs.push(n); return n; },
       obj(text) { self.objective = L(text); },
       async goto(where, text, o = {}) {
-        chk(); const p = self.at(where, o), r = o.r || 5; m.obj(text); self.targets = [p]; let left = o.timer || 0; self.timer = left;
+        chk(); const p = self.at(where, o), r = o.r || 5; m.obj(text); self.targets = [p]; if (o.timer) o = { ...o, timer: temps(o.timer) }; let left = o.timer || 0; self.timer = left;
         await self.wait(dt => { if (o.timer) { left -= dt; self.timer = left; if (left <= 0) { left = o.timer; ui.toast(t('late')); } } const pp = G.player.pos; if (Math.hypot(pp.x - p.x, pp.z - p.z) > r) return false; if (o.keep && Math.hypot(o.keep.x - pp.x, o.keep.z - pp.z) > 16) { if (!self.warned || self.time - self.warned > 5) { ui.toast(t('waitFor')); self.warned = self.time; } return false; } return true; });
         self.targets = []; self.timer = 0; self.objective = '';
       },
@@ -112,7 +113,7 @@ export class Missions {
   }
 
   async complete(def) {
-    S.done[def.id] = 1; const r = def.reward || {}; this.G.reward(r, true); this.G.sfx('win');
+    if (!S.done[def.id] && this.G.arbre) this.G.arbre.seve(def.id); S.done[def.id] = 1; const r = def.reward || {}; this.G.reward(r, true); this.G.sfx('win');
     if (def.verse && !S.verses.includes(def.verse)) S.verses.push(def.verse);
     await ui.missionComplete(L(def.title), L(def.lesson), VERSES[def.verse], r);
     if (def.mode === 'walk' && WALK_MISSIONS.filter(x => x.grade === def.grade).every(x => S.done[x.id]) && S.grade < def.grade) {

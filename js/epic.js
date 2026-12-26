@@ -8,6 +8,7 @@ import { ptex, beamMat } from './surface.js';
 import { bubble } from './bubble.js';
 import { makeMarker } from './npc.js';
 import { Activities } from './activities.js';
+import { temps } from './fruits.js';
 
 const D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), ease = t => t * t * (3 - 2 * t), mix = (a, b, t) => a + (b - a) * t;
 const std = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7, ...o });
@@ -83,7 +84,7 @@ Activities.prototype.act_flood = async function (A) {
   for (let i = 0; i < 5; i++) { const a = i / 5 * 6.283 + 0.4, r = 22 + (i * 17 % 38), q = w.roadPoint(o.x + Math.sin(a) * r, o.z + Math.cos(a) * r, 26), s = await this.npc(who[i][0], q.x, q.z, 'wave_01', who[i][1]); this.chk(); s.maxSpeed = 3.4; const mk = this.mark(makeMarker(0x5fb7f0)); mk.position.set(s.x, 0.3, s.z); ppl.push({ s, mk, st: 0, cry: cry[i], t: i }); }
   await C.play([{ d: 6.5, title: L(['LA GRANDE PLUIE', 'THE GREAT RAIN']), sub: L(['Trois heures de pluie ont noyé le quartier', 'Three hours of rain have drowned the district']), start: () => audio.thunder && audio.thunder(), fn: (t, c) => { const a = 0.4 + t * 0.7, r = mix(74, 46, t); c.position.set(o.x + Math.sin(a) * r, mix(34, 15, ease(t)), o.z + Math.cos(a) * r); c.lookAt(o.x, 2, o.z); } }, { d: 4.5, line: L(['« Quand tu traverseras les eaux, je serai avec toi. » — Ésaïe 43:2', '“When thou passest through the waters, I will be with thee.” — Isaiah 43:2']), fn: (t, c) => { const s = ppl[1].s, a = 0.6 + t * 0.5; c.position.set(s.x + Math.sin(a) * 4.2, 1.3 + t * 0.4, s.z + Math.cos(a) * 4.2); c.lookAt(s.x, 1.25, s.z); } }]); this.chk();
   await ui.say(PAST, L(['Cinq personnes sont encore coincées dans l’eau. Prends-les par la main, deux à la fois, et ramène-les sous la bâche. Que Dieu t’accompagne !', 'Five people are still trapped in the water. Take them by the hand, two at a time, and bring them under the tarp. God be with you!'])); this.chk();
-  let left = 330, el = 0, saved = 0; const T0 = left, door = { x: sp.x, z: sp.z };
+  let left = temps(330), el = 0, saved = 0; const T0 = left, door = { x: sp.x, z: sp.z };
   const loop = goal => this.until(dt => {
     if (!ui.busy) { left -= dt; el += dt; } this.timer = left; const hand = ppl.filter(p => p.st === 1), wait = ppl.filter(p => p.st === 0).sort((a, b) => D(a.s, pl.pos) - D(b.s, pl.pos)); this.targets = hand.length >= 2 || !wait.length ? [door] : [wait[0].s, ...(hand.length ? [door] : [])]; if (hand.length && !(hand.length < 2 && wait.length)) this.targets = [door];
     this.objective = `${L(['Mis à l’abri', 'Brought to safety'])} : ${saved}/${goal} — ${hand.length >= 2 || (hand.length && !wait.length) ? L(['ramène-les sous la bâche bleue', 'bring them under the blue tarp']) : L(['cherche les personnes bloquées', 'find the stranded people'])}`;

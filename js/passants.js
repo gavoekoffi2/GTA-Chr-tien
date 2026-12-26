@@ -47,7 +47,7 @@ export class Passants {
       if (p.w8 > 0) { p.w8 -= dt; if (p.w8 <= 0) { p.f.clip = 'walk'; p.f.sp = p.v / 1.32; } this.put(p); continue; }
       p.t += p.v * dt; if (p.t >= p.len) { const adj = w.nodes[p.b].adj; let o = adj.filter(e => e.to !== p.a); if (!o.length) o = adj; const e = o[rnd() * o.length | 0]; p.t = 0; p.a = p.b; p.b = e.to; p.e = e; p.len = this.len(p.a, p.b); if (rnd() < 0.05) p.side *= -1; }
       const q = this.at(p); let gx = q.x - p.x, gz = q.z - p.z; const l = Math.hypot(gx, gz); if (l > 0.02) { const s = Math.min(l * 2.2, p.v * 1.5) * dt / l; gx *= s; gz *= s; p.x += gx; p.z += gz; }
-      if (d < near) { const o = this._o || (this._o = { x: 0, z: 0 }); o.x = p.x; o.z = p.z; if (w.resolve(o, 0.26)) { p.x = o.x; p.z = o.z; p.stuck = (p.stuck || 0) + dt; if (p.stuck > 3) { p.stuck = 0; p.off = 0.6 + rnd() * 2.4; } } }
+      if (d < near) { const o = this._o || (this._o = { x: 0, z: 0 }); o.x = p.x; o.z = p.z; if (w.ecarte(o)) { p.x = o.x; p.z = o.z; } if (w.resolve(o, 0.26)) { p.x = o.x; p.z = o.z; p.stuck = (p.stuck || 0) + dt; if (p.stuck > 3) { p.stuck = 0; p.off = 0.6 + rnd() * 2.4; } } }
       if (l > 0.02) p.f.h += wrapA(Math.atan2(gx, gz) - p.f.h) * Math.min(1, dt * 6); this.put(p);
       if (rnd() < dt * 0.004) { p.w8 = 5 + rnd() * 9; p.f.clip = rnd() < 0.5 ? 'phone' : 'look'; p.f.sp = 1; }
     }

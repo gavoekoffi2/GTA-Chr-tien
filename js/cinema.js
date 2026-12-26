@@ -5,6 +5,7 @@ import { ui, esc } from './ui.js';
 import { audio } from './audio.js';
 import { fx, weather } from './fx.js';
 import { VERSES } from './content.js';
+import { Z } from './shading.js';
 
 const $ = id => document.getElementById(id), V = () => new THREE.Vector3(), ease = t => t * t * (3 - 2 * t), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const _a = V(), _b = V(), _c = V();
@@ -145,10 +146,17 @@ export class Cinema {
 
   // ---------- caméra ----------
   update(dt) { const a = this.voix, b = this.oreille; if (a && b && a.vis && b.vis) { a.vis.regarde(b, 0.4); b.vis.regarde(a, 0.4); } const r = this.prise(dt); this.nettete(dt); return r; } // renvoie true si la caméra est prise en charge ici
+  // la nuit, une lumière douce et chaude suit les visages filmés, comme le ferait un éclairagiste
+  eclaire(dt, k) {
+    const G = this.G, F = Z.zFeu.value, c = G.cam, pl = G.player, v = pl.vehicle, n = clamp(((G.night || 0) - 0.2) / 0.5, 0, 1), on = k > 0 && n > 0.02 && !(v && v.mer) && !(G.mer && G.mer.recit); this.feu = on;
+    if (!on) { if (this.feuA) { F.w *= Math.exp(-dt * 9); if (F.w > -0.02) { F.w = 0; this.feuA = false; } } return; }
+    const q = this.dlg && this.dlg.look ? _a.copy(this.dlg.look) : (this.photo ? _a.set(pl.pos.x, pl.pos.y + 1.5, pl.pos.z) : pl.ch.bone('Bip01_Head').getWorldPosition(_a)), dx = c.position.x - q.x, dz = c.position.z - q.z, l = Math.hypot(dx, dz) || 1; q.x += dx / l * 0.62 - dz / l * 0.42; q.z += dz / l * 0.62 + dx / l * 0.42; q.y += 0.3;
+    const e = !this.feuA || Math.hypot(F.x - q.x, F.z - q.z) > 1.5 ? 1 : Math.min(1, dt * 5); if (!this.feuA) F.w = 0; F.x += (q.x - F.x) * e; F.y += (q.y - F.y) * e; F.z += (q.z - F.z) * e; F.w += (n * -2 * k - F.w) * Math.min(1, dt * 6); this.feuA = true;
+  }
   nettete(dt) { // mise au point : le visage de celui qui parle reste net, le reste se fond
     const f = this.G.fx, c = this.G.cam, P = this.G.player && this.G.player.pos; if (!f || !P) return; const pl = this.shot && this.shot.list[this.shot.i], vu = Math.hypot(c.position.x - P.x, c.position.y - P.y - 1.35, c.position.z - P.z); let d = 0, k = 0;
     if (this.dlg && this.dlg.look) { d = c.position.distanceTo(this.dlg.look); k = 1; } else if (this.photo) { d = vu; k = 0.5; } else if (this.prT != null) { d = vu; k = 0.9; } else if (pl && pl.foc) { d = pl.foc === true ? vu : pl.foc(c); k = pl.dof || 0.8; }
-    if (k) f.foc = f.dof < 0.05 || Math.abs(d - f.foc) > 2 ? d : f.foc + (d - f.foc) * Math.min(1, dt * 6); f.dof += (k - f.dof) * Math.min(1, dt * 6); if (!k && f.dof < 0.02) f.dof = 0;
+    this.eclaire(dt, k); if (k) f.foc = f.dof < 0.05 || Math.abs(d - f.foc) > 2 ? d : f.foc + (d - f.foc) * Math.min(1, dt * 6); f.dof += (k - f.dof) * Math.min(1, dt * 6); if (!k && f.dof < 0.02) f.dof = 0;
   }
   prise(dt) {
     const G = this.G, c = G.cam; if (!this.f0) this.f0 = c.fov; // focale : plus longue en dialogue, plus large avec la vitesse

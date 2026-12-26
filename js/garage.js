@@ -9,6 +9,7 @@ import { setOwnText, slogans } from './cars.js';
 import { Studio } from './studio.js';
 import { Lavage } from './lavage.js';
 import { fmt } from './economy.js';
+import { ami } from './fruits.js';
 
 // chaque véhicule porte un nom de la Bible (ou de chez nous), et ce que ce nom veut dire
 export const CARS = {
@@ -99,7 +100,7 @@ export class Garage {
   }
   async dress() { const p = this.pv, o = this.texts({ t: this.type, s: p.s, x: p.x }), own = this.ensure().v[this.type]; await this.st.show(this.type, p.c, p.f, { ...o, rhd: !!this.G.world.cfg.left, sale: own ? own.d : 0 }); this.st.neon(GLOW[this.pv.g][0]); }
   live() { const p = this.pv; if (!this.st.b) return; this.st.b.paint(p.c, p.f); this.st.neon(GLOW[p.g][0]); }
-  price(t) { return Math.round(CARS[t].p * (this.dealer ? 0.9 : 1) / 100) * 100; }
+  price(t) { return ami(CARS[t].p * (this.dealer ? 0.9 : 1), 100); }
 
   // ---------- panneaux ----------
   show(tab) {

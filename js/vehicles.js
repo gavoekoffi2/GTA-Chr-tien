@@ -4,6 +4,7 @@ import { buildCar, buildMoto, vehicleSignal } from './cars.js';
 import { createCharacter, applyOutfit, CHARACTERS } from './characters.js';
 import { foule } from './foule.js';
 import { weather } from './fx.js';
+import { niveau } from './fruits.js';
 
 export const FUEL = { moto: { tank: 4, perM: 1 / 1500 }, car: { tank: 20, perM: 1 / 800 } };
 // v : vitesse max (m/s), a : accélération, g : adhérence, t : braquage, tt : tout-terrain, r : rayon d'approche ; dos : places arrière [x, hauteur du bassin, z], pd : allonge des jambes
@@ -100,7 +101,7 @@ export class Vehicle {
       this.pos.x += nx / n; this.pos.z += nz / n; this.heading += clamp(rot / I, -0.12, 0.12); const l = Math.hypot(nx, nz) || 1, ux = nx / l, uz = nz / l; s = Math.sin(this.heading); c = Math.cos(this.heading); let vx = s * v + c * lat, vz = c * v - s * lat; const vn = vx * ux + vz * uz;
       if (vn < 0) { this.imp = -vn; vx -= ux * vn * 1.15; vz -= uz * vn * 1.15; const k = 1 - Math.min(0.55, -vn * 0.05) - Math.min(0.5, dt * 1.6); vx *= k; vz *= k; v = vx * s + vz * c; lat = vx * c - vz * s; if (-vn > 1.3) this.bumped = true; if (-vn > 2) { this.sp.vp += Math.min(1.4, -vn * 0.12) * (v >= 0 ? 1 : -1); this.sp.vr += (Math.random() - 0.5) * 0.12 * -vn; } if (hitV && hitV.bump) hitV.bump(ux * vn * 0.09, uz * vn * 0.09); }
     }
-    this.speed = v; this.lat = lat; const moved = Math.hypot(this.pos.x - px, this.pos.z - pz); if (this.owned) this.fuel = Math.max(0, this.fuel - moved * this.perM * (U.eco || 1));
+    this.speed = v; this.lat = lat; const moved = Math.hypot(this.pos.x - px, this.pos.z - pz); if (this.owned) this.fuel = Math.max(0, this.fuel - moved * this.perM * (U.eco || 1) * (1 - 0.06 * niveau('temperance')));
     this.dirt.value = clamp(this.dirt.value + moved * (g ? 1 / 900 : wet > 0.3 ? 1 / 1800 : 1 / 7000), 0.02, 1); this.moved = (this.moved || 0) + moved; this.lift = this.isMoto && this.type !== 'trike' ? (this.lift || 0) + (((acc > 0.9 && v > 1 && v < 9 ? 0.045 : 0)) - (this.lift || 0)) * Math.min(1, dt * 5) : 0;
     this.pos.y = world.groundY(this.pos.x, this.pos.z); this.mesh.rotation.y = this.heading; this.visual(dt);
   }

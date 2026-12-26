@@ -13,6 +13,7 @@ import { makeIcon, scaleIcon } from './activities.js';
 import { VERSES } from './content.js';
 import { fmt } from './economy.js';
 import { audio } from './audio.js';
+import { niveau, ami } from './fruits.js';
 
 const D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const r25 = n => Math.max(0, Math.round(n / 25) * 25);
@@ -67,7 +68,7 @@ const PAX = [
     await ui.say(who, L(['(Elle pleure doucement.) Pardon… On vient de me licencier. Trois enfants, le loyer… Je ne sais pas comment je vais rentrer leur dire.', '(She is crying softly.) Sorry… I have just been laid off. Three children, the rent… I don’t know how I’ll tell them.']));
     const k = await ui.choose(ME(), L(['Que fais-tu ?', 'What do you do?']), [L(['Je l’encourage et je lui propose de prier avec elle', 'I encourage her and offer to pray with her']), L(['Je mets la radio plus fort', 'I turn the radio up']), L(['« Chacun ses problèmes, madame. »', '“Everyone has problems, madam.”'])]);
     if (k === 0) { await ui.pray(L([['Seigneur, tu connais la peine de ta fille.', 'Toi qui nourris les oiseaux du ciel, pourvois pour elle et ses enfants.', 'Ouvre une porte de travail, donne-lui ta paix ce soir.', 'Au nom de Jésus.'], ['Lord, you know your daughter’s pain.', 'You who feed the birds of the air, provide for her and her children.', 'Open a door of work, give her your peace tonight.', 'In Jesus’ name.']]), L(['Prière dans la circulation', 'Prayer in traffic']));
-      await ui.say(who, L(['Merci… Un zémidjan qui prie pour moi. Je crois que Dieu m’a vue aujourd’hui.', 'Thank you… A moto-taxi driver praying for me. I think God saw me today.'])); J.G.reward({ faith: 4, love: 5 }); j.mood = 1; }
+      await ui.say(who, L(['Merci… Un zémidjan qui prie pour moi. Je crois que Dieu m’a vue aujourd’hui.', 'Thank you… A moto-taxi driver praying for me. I think God saw me today.'])); J.seve('sad'); J.G.reward({ faith: 4, love: 5 }); j.mood = 1; }
     else if (k === 2) ui.toast(L(['(« Pleurez avec ceux qui pleurent. » — Romains 12:15)', '(“Weep with them that weep.” — Romans 12:15)']), false, 5000);
   } },
   { id: 'labor', w: 2, async run(J, j, eco) {
@@ -79,33 +80,33 @@ const PAX = [
   { id: 'parcel', w: 2, async run(J, j) {
     const who = L(['Le passager', 'The passenger']);
     const k = await ui.choose(who, L(['Écoute, petit… Ce colis, tu le déposes ce soir à une adresse que je te donnerai. 10 000 F, et tu ne poses pas de questions.', 'Listen, kid… Drop this parcel tonight at an address I’ll give you. 10,000 F, and no questions asked.']), [L(['« Non merci. Je ne transporte pas ce que je ne connais pas. »', '“No thanks. I don’t carry what I don’t know.”']), L(['« 10 000 F ? Donne ! »', '“10,000 F? Hand it over!”'])]);
-    if (k === 0) { await ui.say(who, L(['… Tu es un drôle de zémidjan, toi. Bon, conduis.', '… You’re a strange moto-taxi driver. Fine, drive.'])); J.G.reward({ wisdom: 5, faith: 2 }); ui.toast(L(['« Mon fils, si des pécheurs veulent te séduire, ne te laisse pas gagner. » — Proverbes 1:10', '“My son, if sinners entice thee, consent thou not.” — Proverbs 1:10']), true, 5500); }
+    if (k === 0) { await ui.say(who, L(['… Tu es un drôle de zémidjan, toi. Bon, conduis.', '… You’re a strange moto-taxi driver. Fine, drive.'])); J.seve('parcel'); J.G.reward({ wisdom: 5, faith: 2 }); ui.toast(L(['« Mon fils, si des pécheurs veulent te séduire, ne te laisse pas gagner. » — Proverbes 1:10', '“My son, if sinners entice thee, consent thou not.” — Proverbs 1:10']), true, 5500); }
     else j.special = { kind: 'parcel' };
   } },
   { id: 'mock', w: 2, async run(J, j) {
     const who = L(['Le passager', 'The passenger']);
     await ui.say(who, L(['C’est quoi cet autocollant « Dieu est fidèle » ? Hahaha ! Ton Dieu va payer ton essence aussi ?', 'What’s that “God is faithful” sticker? Hahaha! Is your God going to pay for your fuel too?']));
     const k = await ui.choose(ME(), L(['Ta réponse ?', 'Your answer?']), [L(['Avec douceur : « Il m’a déjà donné bien plus. Je peux te raconter ? »', 'Gently: “He has already given me far more. Can I tell you?”']), L(['« Descends de ma moto, païen ! »', '“Get off my bike, heathen!”']), L(['Je ne dis rien et je me vexe', 'I say nothing and sulk'])]);
-    if (k === 0) { await ui.say(who, L(['(Il écoute ton histoire jusqu’au bout.) … Hmm. Tu sais quoi ? Je vais peut-être passer à ton église dimanche.', '(He listens to your story to the end.) … Hmm. You know what? Maybe I’ll come by your church on Sunday.'])); J.G.reward({ faith: 3, wisdom: 4, love: 2 }); ui.toast(L(['« Soyez toujours prêts à vous défendre… avec douceur et respect. » — 1 Pierre 3:15', '“Be ready always to give an answer… with meekness and fear.” — 1 Peter 3:15']), true, 5500); j.mood = 1; }
+    if (k === 0) { await ui.say(who, L(['(Il écoute ton histoire jusqu’au bout.) … Hmm. Tu sais quoi ? Je vais peut-être passer à ton église dimanche.', '(He listens to your story to the end.) … Hmm. You know what? Maybe I’ll come by your church on Sunday.'])); J.seve('mock'); J.G.reward({ faith: 3, wisdom: 4, love: 2 }); ui.toast(L(['« Soyez toujours prêts à vous défendre… avec douceur et respect. » — 1 Pierre 3:15', '“Be ready always to give an answer… with meekness and fear.” — 1 Peter 3:15']), true, 5500); j.mood = 1; }
     else if (k === 1) { j.bumps = (j.bumps || 0) + 3; ui.toast(L(['(« Une réponse douce calme la fureur. » — Proverbes 15:1)', '(“A soft answer turneth away wrath.” — Proverbs 15:1)']), false, 5000); }
   } },
   { id: 'student', w: 2, async run(J, j) {
     const who = L(['L’étudiante', 'The student']);
     const k = await ui.choose(who, L(['Monsieur, j’ai une question… Si Dieu existe, pourquoi tant de souffrance ?', 'Sir, I have a question… If God exists, why so much suffering?']), [L(['« Je n’ai pas toutes les réponses, mais Jésus a souffert avec nous et pour nous. »', '“I don’t have every answer, but Jesus suffered with us and for us.”']), L(['« Parce que les gens ne prient pas assez ! »', '“Because people don’t pray enough!”']), L(['« Pose ta question au pasteur. »', '“Ask the pastor.”'])]);
-    if (k === 0) { await ui.read(VERSES.jn3_16, L(['Tu lui cites :', 'You quote to her:'])); await ui.say(who, L(['Un Dieu qui souffre avec nous… Je n’avais jamais vu ça comme ça. Merci, vraiment.', 'A God who suffers with us… I had never seen it that way. Thank you, truly.'])); J.G.reward({ wisdom: 5, love: 2 }); j.mood = 1; }
+    if (k === 0) { await ui.read(VERSES.jn3_16, L(['Tu lui cites :', 'You quote to her:'])); await ui.say(who, L(['Un Dieu qui souffre avec nous… Je n’avais jamais vu ça comme ça. Merci, vraiment.', 'A God who suffers with us… I had never seen it that way. Thank you, truly.'])); J.seve('student'); J.G.reward({ wisdom: 5, love: 2 }); j.mood = 1; }
   } },
 ];
 const DROP = [
   { id: 'nopay', w: 3, async run(J, j, fare) {
     const who = L(['Le client', 'The customer']);
     const k = await ui.choose(who, tx(['(Il fouille ses poches, gêné.) J’ai… j’ai oublié mon porte-monnaie. Je te dois {p}…', '(He searches his pockets, embarrassed.) I… I forgot my wallet. I owe you {p}…'], { p: fmt(fare) }), [L(['« Ce n’est rien, va en paix. Dieu me le rendra. »', '“It’s nothing, go in peace. God will repay me.”']), L(['Je crie et j’ameute tout le quartier', 'I shout and gather the whole street']), L(['« Tu me paieras demain, je te fais confiance. »', '“Pay me tomorrow, I trust you.”'])]);
-    if (k === 0) { J.G.reward({ love: 5, faith: 2 }); ui.toast(L(['« Donnez, et il vous sera donné. » — Luc 6:38', '“Give, and it shall be given unto you.” — Luke 6:38']), true, 5000); return 0; }
+    if (k === 0) { J.seve('nopay'); J.G.reward({ love: 5, faith: 2 }); ui.toast(L(['« Donnez, et il vous sera donné. » — Luc 6:38', '“Give, and it shall be given unto you.” — Luke 6:38']), true, 5000); return 0; }
     if (k === 2) { J.G.reward({ love: 3 }); S.work.iou = (S.work.iou || 0) + fare; return 0; }
     await ui.say(who, L(['Pardon, pardon ! Tiens, mon dernier billet…', 'Sorry, sorry! Here, my last note…'])); return Math.round(fare * 0.4);
   } },
   { id: 'phone', w: 2, async run(J, j, fare) {
     const k = await ui.choose(ME(), L(['Le client est parti… et a oublié un téléphone tout neuf sur le siège !', 'The customer has left… and forgotten a brand-new phone on the seat!']), [L(['Je klaxonne et je le lui rends', 'I honk and give it back to him']), L(['Je le revends au marché', 'I sell it at the market'])]);
-    if (k === 0) { await ui.say(L(['Le client', 'The customer']), L(['Mon téléphone ! Toute ma vie est dedans… Tiens, prends ça pour ta peine !', 'My phone! My whole life is in it… Here, take this for your trouble!'])); J.G.reward({ faith: 3, love: 3 }); return fare + 1000; }
+    if (k === 0) { await ui.say(L(['Le client', 'The customer']), L(['Mon téléphone ! Toute ma vie est dedans… Tiens, prends ça pour ta peine !', 'My phone! My whole life is in it… Here, take this for your trouble!'])); J.seve('phone'); J.G.reward({ faith: 3, love: 3 }); return fare + 1000; }
     ui.toast(L(['(« Que celui qui dérobait ne dérobe plus. » — Éphésiens 4:28)', '(“Let him that stole steal no more.” — Ephesians 4:28)']), false, 5000); return fare + 3000;
   } },
 ];
@@ -216,7 +217,8 @@ export class Jobs {
   hour() { const t = this.G.tod; return t < 0.15 ? 'night' : t < 0.42 ? 'morning' : t < 0.74 ? 'day' : t < 0.9 ? 'evening' : 'night'; }
   fasting() { return S.work.fast === S.work.day && !S.work.sp.done.fast; }
   fareMul() { return 1 + (S.up.phone ? 0.15 : 0); }
-  tipMul() { const v = this.G.player.vehicle; return 1 + (S.up.helmet ? 0.05 : 0) + (S.up.speaker ? 0.25 : 0) + (v && v.rec && v.dirt.value < 0.25 ? 0.2 : 0) + (this.G.route ? this.G.route.bonus() : 0); }
+  seve(k) { if (this.G.arbre) this.G.arbre.seve(k); }
+  tipMul() { const v = this.G.player.vehicle; return 1 + 0.05 * niveau('paix') + (S.up.helmet ? 0.05 : 0) + (S.up.speaker ? 0.25 : 0) + (v && v.rec && v.dirt.value < 0.25 ? 0.2 : 0) + (this.G.route ? this.G.route.bonus() : 0); }
   nearOwn(p, d = 45) { return this.G.vehicles.find(v => v.rec && !v.rider && Math.hypot(v.pos.x - p.x, v.pos.z - p.z) < d); }
 
   // ---------- nouveau jour ----------
@@ -296,7 +298,7 @@ export class Jobs {
   }
   async onDrop(j, fare) {
     let f = fare * this.fareMul(); const sp = j.special;
-    if (sp && sp.kind === 'labor') { if (sp.left > 0) { await ui.say(L(['Le mari', 'The husband']), L(['Nous sommes arrivés à temps ! … (Quelques heures plus tard) C’est une fille ! Nous l’appellerons Grâce. Merci, merci !', 'We made it in time! … (A few hours later) It’s a girl! We’ll call her Grace. Thank you, thank you!'])); this.reward({ love: 8, faith: 3 }); f += 2000; } else ui.toast(L(['Un peu tard… mais la maman et le bébé vont bien, grâce à Dieu.', 'A bit late… but mother and baby are fine, thank God.']), false, 5000); }
+    if (sp && sp.kind === 'labor') { if (sp.left > 0) { await ui.say(L(['Le mari', 'The husband']), L(['Nous sommes arrivés à temps ! … (Quelques heures plus tard) C’est une fille ! Nous l’appellerons Grâce. Merci, merci !', 'We made it in time! … (A few hours later) It’s a girl! We’ll call her Grace. Thank you, thank you!'])); this.seve('labor'); this.reward({ love: 8, faith: 3 }); f += 2000; } else ui.toast(L(['Un peu tard… mais la maman et le bébé vont bien, grâce à Dieu.', 'A bit late… but mother and baby are fine, thank God.']), false, 5000); }
     else if (sp && sp.kind === 'parcel') { await ui.say(L(['Barrage de police', 'Police checkpoint']), L(['Contrôle ! Qu’y a-t-il dans ce colis ? … Des produits interdits ! Ton passager s’enfuit. Amende : 5 000 F.', 'Checkpoint! What is in this parcel? … Illegal goods! Your passenger runs off. Fine: 5,000 F.'])); S.money = Math.max(0, S.money - 5000); this.G.refreshHud(); ui.toast(L(['« Le mal poursuit les pécheurs. » — Proverbes 13:21', '“Evil pursueth sinners.” — Proverbs 13:21']), false, 6000); return 0; }
     else if (!j.mood && Math.random() < 0.16) { const tot = DROP.reduce((s, p) => s + p.w, 0); let r = Math.random() * tot, p = DROP[0]; for (const q of DROP) { r -= q.w; if (r <= 0) { p = q; break; } } f = await p.run(this, j, f); }
     if (j.mood) f += 300;
@@ -413,10 +415,10 @@ export class Jobs {
 
   // ---------- boutique ----------
   shopMenu(fromPhone) {
-    const G = this.G, bt = it => { const own = S.up[it.id] && !it.gift; return `<button data-s="${it.id}" ${own ? 'disabled style="opacity:.55"' : ''}><div class="gradeline"><div class="ic">${it.icon}</div><div style="flex:1;text-align:left"><b style="display:block">${esc(L(it.name))}</b><small style="display:block;opacity:.8">${esc(L(it.desc))}</small></div><b style="white-space:nowrap">${own ? '✔' : fmt(it.p)}</b></div></button>`; };
+    const G = this.G, prix = it => it.gift ? it.p : ami(it.p), bt = it => { const own = S.up[it.id] && !it.gift; return `<button data-s="${it.id}" ${own ? 'disabled style="opacity:.55"' : ''}><div class="gradeline"><div class="ic">${it.icon}</div><div style="flex:1;text-align:left"><b style="display:block">${esc(L(it.name))}</b><small style="display:block;opacity:.8">${esc(L(it.desc))}</small></div><b style="white-space:nowrap">${own ? '✔' : fmt(prix(it))}</b></div></button>`; };
     const box = ui.openModal(`<h2>🛒 ${L(['Boutique Bon Berger', 'Good Shepherd Shop'])}</h2><p style="opacity:.85">💰 ${fmt(S.money)}${fromPhone ? ' · ' + L(['livraison par zémidjan', 'delivered by moto-taxi']) : ''}</p>${CAT.map((c, ci) => `<h3>${esc(L(c))}</h3><div class="opts">${SHOP.filter(it => it.cat === ci).map(bt).join('')}</div>`).join('')}<div class="opts" style="align-items:center"><button class="big gold" id="sh-x" style="min-width:200px;text-align:center">${L(['Fermer', 'Close'])}</button></div>`);
     box.querySelector('#sh-x').onclick = () => ui.closeModal();
-    box.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const it = SHOP.find(q => q.id === b.dataset.s); if (!G.eco.pay(it.p)) return; ui.closeModal(); this.bought(it); });
+    box.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const it = SHOP.find(q => q.id === b.dataset.s); if (!G.eco.pay(prix(it))) return; ui.closeModal(); this.bought(it); });
   }
   bought(it) {
     const G = this.G; audio.sfx('win');

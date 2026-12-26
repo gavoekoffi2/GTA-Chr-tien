@@ -148,7 +148,7 @@ export function foliage(mat, amp) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 zSunV,zSunC;')
       .replace('#include <map_fragment>', `#include <map_fragment>\n { vec2 zz=vMapUv*vec2(textureSize(map,0)); vec2 dx=dFdx(zz),dy=dFdy(zz); float l=max(0.,.5*log2(max(dot(dx,dx),dot(dy,dy)))); diffuseColor.a*=1.+l*.3; }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n { float b=pow(max(dot(-normalize(vViewPosition),zSunV),0.),3.); totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.1,1.25,.5)*zSunC*(b*.55+.06); }`)
-      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal=normalize(vNormal);').replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n material.specularColor*=.3;'); };
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal=normalize(vNormal);').replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n { float zfv=smoothstep(0.,.35,dot(normal,normalize(vViewPosition))); material.specularColor*=.3*zfv; material.specularF90=.3*zfv; }'); };
   mat.customProgramCacheKey = () => 'f:' + JSON.stringify(amp); return mat;
 }
 export function foliageDepth(map, amp) {

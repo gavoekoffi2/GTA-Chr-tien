@@ -28,6 +28,7 @@ import { Mate } from './mate.js';
 import { Daily } from './daily.js';
 import { Social } from './social.js';
 import { Build } from './build.js';
+import { Arbre } from './arbre.js';
 import { BigMap } from './bigmap.js';
 import './epic.js';
 import './recits.js'; import './bapteme.js';
@@ -49,7 +50,7 @@ const X = {
   mode: ['Choisis ton chemin', 'Choose your path'], walk: ['La Marche chrétienne', 'The Christian Walk'], walkD: ['De la nouvelle naissance à la maturité : 7 grades, 21 étapes. Prière, Parole, service, témoignage, combat, disciples.', 'From new birth to maturity: 7 ranks, 21 steps. Prayer, Word, service, witness, warfare, disciples.'],
   city: ['Lumière dans la ville', 'Light in the City'], cityD: ['Missions libres dans la ville : secourir, nourrir, réconcilier, pardonner. Vis ta foi au quotidien.', 'Free missions around the city: rescue, feed, reconcile, forgive. Live out your faith every day.'],
   both: ['Les deux chemins restent ouverts : tu peux changer à tout moment depuis ton téléphone 📱.', 'Both paths stay open: you can switch at any time from your phone 📱.'],
-  tabs: [['Missions', 'Missions'], ['Ma Bible', 'My Bible'], ['Grades', 'Ranks'], ['Musique', 'Music'], ['Options', 'Options'], ['Activités', 'Activities'], ['Ma vie', 'My life'], ['Voisins', 'Neighbours'], ['Défis', 'Challenges'], ['Projets', 'Projects']], noVerse: ['Accomplis des missions et cherche les parchemins pour remplir ta Bible.', 'Complete missions and look for scrolls to fill your Bible.'],
+  tabs: [['Missions', 'Missions'], ['Ma Bible', 'My Bible'], ['Grades', 'Ranks'], ['Musique', 'Music'], ['Options', 'Options'], ['Activités', 'Activities'], ['Ma vie', 'My life'], ['Voisins', 'Neighbours'], ['Défis', 'Challenges'], ['Projets', 'Projects'], ['Mon arbre', 'My tree']], noVerse: ['Accomplis des missions et cherche les parchemins pour remplir ta Bible.', 'Complete missions and look for scrolls to fill your Bible.'],
   callMoto: ['Faire venir ma moto', 'Bring my motorbike'], callCar: ['Faire venir ma voiture', 'Bring my car'], callZem: ['Appeler un zémidjan', 'Call a moto-taxi'], zemJob: ['Travailler comme zémidjan / taxi', 'Work as a moto-taxi / taxi'], stopJob: ['Arrêter le travail', 'Stop working'],
   outfit: ['Personnage et vêtements (tailleur)', 'Character and clothes (tailor)'], quality: ['Qualité graphique', 'Graphics quality'], sound: ['Sons', 'Sound'],
   menu: ['Menu principal', 'Main menu'], resume: ['Reprendre', 'Resume'], on: ['activés', 'on'], off: ['coupés', 'off'], done: ['accompli', 'done'], abandon: ['Abandonner la mission en cours', 'Abandon current mission'],
@@ -108,7 +109,7 @@ const updateSky = (dt, force) => { light.update(dt, force); };
 const progress = (p, text) => { $('loadbar').style.width = Math.round(p * 100) + '%'; if (text) $('loadtext').textContent = text; };
 async function enterCity(id, spawn) {
   G.switching = true;
-  clearBubbles(); for (const k of ['mer', 'fauna', 'mate', 'build']) if (G[k]) { G[k].dispose(); G[k] = null; } if (G.light) G.light.dispose();
+  clearBubbles(); for (const k of ['arbre', 'mer', 'fauna', 'mate', 'build']) if (G[k]) { G[k].dispose(); G[k] = null; } if (G.light) G.light.dispose();
   if (G.tour) G.tour.dispose(); if (G.route) G.route.dispose(); if (G.jobs) G.jobs.dispose(); if (G.act) G.act.dispose(); G.gps = null; G.gpsTarget = null;
   if (G.missions) G.missions.dispose(); if (G.eco) G.eco.dispose(); if (G.crowd) G.crowd.dispose(); if (G.traffic) G.traffic.dispose(); if (G.passants) G.passants.dispose();
   if (G.player && G.player.vehicle) G.player.exit();
@@ -130,7 +131,7 @@ async function enterCity(id, spawn) {
   G.act = new Activities(G); G.act.setup();
   G.jobs = new Jobs(G); await G.jobs.setup(); G.route = new Route(G); G.tour = new Tournees(G);
   G.missions = new Missions(G); G.social.setup(); G.switching = false; await G.missions.refresh(); await G.mate.setup(); progress(1);
-  G.fauna = new Fauna(G); G.fauna.setup().catch(e => console.error(e)); G.mer = new Mer(G); G.mer.setup().catch(e => console.error(e));
+  G.fauna = new Fauna(G); G.fauna.setup().catch(e => console.error(e)); G.mer = new Mer(G); G.mer.setup().catch(e => console.error(e)); G.arbre = new Arbre(G); G.arbre.setup().catch(e => console.error(e));
   audio.ctxState.africa = !world.cfg.style;
   $('cityname').textContent = `${world.cityName()} · ${L(world.cfg.country)}`; updateSky(0, true); G.refreshHud();
 }
@@ -188,14 +189,15 @@ function phoneHome() {
     <div class="apps">${app(0, '✝', L(t[0]), 'linear-gradient(#f9d766,#c98f17)')}${app('map', '🗺', L(['Carte', 'Map']), 'linear-gradient(#58c08a,#1e7d58)')}${app(8, '🔥', L(t[8]), 'linear-gradient(#ff9a4c,#d5431f)', left || '')}${app(7, '💬', L(t[7]), 'linear-gradient(#5fc8f5,#1c6fc0)', un ? Math.min(9, un) : '')}
     ${app('photo', '📷', 'Photo', 'linear-gradient(#e6e9ee,#9aa3ad)')}${app(1, '📖', L(t[1]), 'linear-gradient(#8a5a35,#4b2c15)')}${app(5, '🎯', L(t[5]), 'linear-gradient(#f0687e,#b52145)')}${app(9, '🧱', L(t[9]), 'linear-gradient(#d2965c,#8c5426)')}
     ${app(6, '🌅', L(t[6]), 'linear-gradient(#ffd27a,#e0703a)')}${app(3, '🎵', L(t[3]), 'linear-gradient(#c78bff,#6a34c9)')}${app(2, '🏅', L(t[2]), 'linear-gradient(#ffe08a,#b8860b)')}${app('mate', '🤝', S.mate && S.mate.met ? G.mate.name : L(['Compagnon', 'Companion']), 'linear-gradient(#7ddc9a,#2b8a57)')}
-    ${app('garage', '🚘', 'Garage', 'linear-gradient(#ffcf5c,#c2410c)')}${app('zem', '🏍', L(['Zémidjan', 'Moto-taxi']), 'linear-gradient(#ffe45c,#d9a400)')}${app('outfit', '👕', L(['Tailleur', 'Tailor']), 'linear-gradient(#ff9ed0,#c2367f)')}${pulse.on ? app('avis', '⭐', L(['Ton avis', 'Rate us']), 'linear-gradient(#ffd766,#e8871e)') : ''}${app(4, '⚙', L(t[4]), 'linear-gradient(#9aa4b1,#4d5763)')}${app('menu', '⌂', L(['Accueil', 'Title']), 'linear-gradient(#54607a,#232c3f)')}</div>`;
+    ${app(10, '🌳', L(t[10]), 'linear-gradient(#a5dc5f,#2f8a3c)', G.arbre && G.arbre.reste ? G.arbre.reste : '')}${app('garage', '🚘', 'Garage', 'linear-gradient(#ffcf5c,#c2410c)')}${app('zem', '🏍', L(['Zémidjan', 'Moto-taxi']), 'linear-gradient(#ffe45c,#d9a400)')}${app('outfit', '👕', L(['Tailleur', 'Tailor']), 'linear-gradient(#ff9ed0,#c2367f)')}${pulse.on ? app('avis', '⭐', L(['Ton avis', 'Rate us']), 'linear-gradient(#ffd766,#e8871e)') : ''}${app(4, '⚙', L(t[4]), 'linear-gradient(#9aa4b1,#4d5763)')}${app('menu', '⌂', L(['Accueil', 'Title']), 'linear-gradient(#54607a,#232c3f)')}</div>`;
 }
 function phone(tab = -1) {
-  let body = '';
+  let body = ''; if (G.banner.cache) G.banner.cache();
   if (tab < 0) body = phoneHome();
   else if (tab === 7) body = G.social.html();
   else if (tab === 8) { const al = Object.keys(S.album || {}), sp = spots(G.world); body = G.daily.html() + `<h3>📸 ${L(['Album de la ville', 'City album'])}</h3><div class="list"><div class="item"><b>${sp.map(s => (al.includes(`${G.world.id}:${s.id}`) ? '✅ ' : '⬜ ') + esc(L(s.name))).join('<br>')}</b><small>🐐 ${al.filter(k => k.startsWith('a:')).length} / 6 ${L(['animaux photographiés', 'animals photographed'])} · ${L(['appli Photo ou touche C', 'Photo app or C key'])}</small></div></div>`; }
   else if (tab === 9) body = `<p style="opacity:.8">${L(['Donne, ou prête tes bras : chaque chantier change vraiment le quartier.', 'Give, or lend your hands: every project really changes the neighbourhood.'])}</p>` + G.build.html();
+  else if (tab === 10) body = G.arbre.html();
   else if (tab === 0) {
     body += `<div class="tabs"><button class="${S.mode === 'walk' ? 'on' : ''}" data-mode="walk">✝ ${x('walk')}</button><button class="${S.mode === 'city' ? 'on' : ''}" data-mode="city">☀ ${x('city')}</button></div><div class="list">`;
     if (S.mode === 'walk') { for (let g = 1; g <= 7; g++) { body += `<h3>${GRADES[g].icon} ${esc(L(GRADES[g].name))}</h3>`; for (const m of WALK_MISSIONS.filter(q => q.grade === g)) { const next = G.missions.nextWalk() === m; body += `<div class="item ${S.done[m.id] ? 'done' : next ? '' : 'lock'}"><b>${S.done[m.id] ? '✔' : next ? '➤' : '🔒'} ${esc(L(m.title))}</b><small>${esc(L(CITIES[m.city].name))}${S.done[m.id] ? ' · ' + x('done') : ''}</small></div>`; } } }
@@ -221,7 +223,7 @@ function phone(tab = -1) {
   }
   const box = ui.openModal(`<div class="phst"><b>${clockText()}</b><i></i><span>${'●'.repeat(Math.max(1, Math.min(5, Math.round(S.stars || 0))))} 5G 🔋</span></div>${tab < 0 ? '' : `<div class="phhead"><button data-t="-1">‹</button><h2>${esc(L(X.tabs[tab]))}</h2></div>`}<div class="phbody">${body}</div><button id="ph-close" aria-label="${x('resume')}"></button>`, 'phone' + (tab < 0 ? ' home' : ''));
   audio.sfx('tap'); const done = () => ui.closeModal();
-  if (tab === 7) G.social.bind(box); if (tab === 8) G.daily.bind(box, done); if (tab === 9) G.build.bind(box, done);
+  if (tab === 7) G.social.bind(box); if (tab === 8) G.daily.bind(box, done); if (tab === 9) G.build.bind(box, done); if (tab === 10) G.arbre.bind(box, done);
   box.querySelectorAll('[data-app]').forEach(b => b.onclick = async () => { const a = b.dataset.app; done(); if (/^\d+$/.test(a)) phone(+a); else if (a === 'map') G.map.open(); else if (a === 'photo') G.cinema.openPhoto(); else if (a === 'avis') pulse.review(); else if (a === 'verse') G.daily.readVerse(); else if (a === 'zem') G.eco.callZem(); else if (a === 'garage') G.garage.open(); else if (a === 'outfit') openCharsel(false); else if (a === 'menu') { save(); showMenu(); } else if (a === 'mate') { if (!S.mate.met) ui.toast(L(['Tu n’as pas encore rencontré ton compagnon de route. Ça ne va pas tarder…', 'You have not met your companion yet. It won’t be long…'])); else { G.mate.toggle(); ui.toast(S.mate.on ? L([`🤝 ${G.mate.name} te rejoint.`, `🤝 ${G.mate.name} is joining you.`]) : L([`${G.mate.name} rentre se reposer. Rappelle quand tu veux !`, `${G.mate.name} goes home to rest. Call back any time!`]), true); } } });
   const re = t => { ui.closeModal(); phone(t); };
   box.querySelectorAll('[data-t]').forEach(b => b.onclick = () => re(+b.dataset.t));
@@ -277,7 +279,7 @@ function drawMinimap() {
   if (G.gps && G.gps.length > 1) { mg.save(); mg.beginPath(); mg.rect(0, 0, N, N); mg.clip(); mg.strokeStyle = 'rgba(0,0,0,0.45)'; mg.lineWidth = 7; mg.lineJoin = mg.lineCap = 'round'; const pathDraw = () => { mg.beginPath(); G.gps.forEach((q, i) => { const px = N / 2 + (q.x - pp.x) * k, pz = N / 2 + (q.z - pp.z) * k; i ? mg.lineTo(px, pz) : mg.moveTo(px, pz); }); mg.stroke(); }; pathDraw(); mg.strokeStyle = '#c85cff'; mg.lineWidth = 4; pathDraw(); mg.restore(); }
   mg.font = '15px sans-serif'; for (const ic of G.act.mapIcons()) { const p = place(ic.x, ic.z, ic.ch === '❗'); if (p) mg.fillText(ic.ch, p[0], p[1]); } mg.font = '13px sans-serif';
   if (G.jobs) for (const ic of G.jobs.mapIcons()) { const p = place(ic.x, ic.z, false); if (p) mg.fillText(ic.ch, p[0], p[1]); }
-  for (const ic of [...G.build.mapIcons(), ...(G.fauna ? G.fauna.mapIcons() : []), ...(G.mer ? G.mer.mapIcons() : [])]) { const p = place(ic.x, ic.z, false); if (p) mg.fillText(ic.ch, p[0], p[1]); }
+  for (const ic of [...G.build.mapIcons(), ...(G.fauna ? G.fauna.mapIcons() : []), ...(G.mer ? G.mer.mapIcons() : []), ...(G.arbre ? G.arbre.mapIcons() : [])]) { const p = place(ic.x, ic.z, !!ic.bord); if (p) mg.fillText(ic.ch, p[0], p[1]); }
   for (const ic of G.eco.mapIcons()) { const p = place(ic.x, ic.z, false); if (p) mg.fillText(ic.ch, p[0], p[1]); }
   for (const v of G.vehicles) if (!v.rider) dot(v.pos.x, v.pos.z, '#7dd87d', 4, true);
   const m = G.missions; if (!m.active) for (const o of m.offers) dot(o.x, o.z, o.def.mode === 'walk' ? '#f5c542' : '#5fb7f0', 6, o.def.mode === S.mode);
@@ -309,7 +311,7 @@ function interact() {
   else if (jn && !G.act.busyEvent()) { prompt = jn.prompt; key = 'E'; if (inp.take('KeyE')) { jn.act(); return; } }
   else if (an) { prompt = an.prompt; key = 'E'; if (inp.take('KeyE')) { an.act(); return; } }
   else if (!m.active && m.nearOffer() && !pl.vehicle && !G.act.busyEvent()) { const o = m.nearOffer(); prompt = `${o.npc ? L(TALK) : L(START)} — ${L(o.def.title)}`; key = 'E'; if (inp.take('KeyE')) { eco.endJob(true); m.start(o); return; } }
-  else if (!m.active && (G.build.nearby() || (G.fauna && G.fauna.nearby()))) { const b = G.build.nearby() || (G.fauna && G.fauna.nearby()); prompt = b.prompt; key = 'E'; if (inp.take('KeyE')) { b.act(); return; } }
+  else if (!m.active && ((G.arbre && G.arbre.nearby()) || G.build.nearby() || (G.fauna && G.fauna.nearby()))) { const b = (G.arbre && G.arbre.nearby()) || G.build.nearby() || (G.fauna && G.fauna.nearby()); prompt = b.prompt; key = 'E'; if (inp.take('KeyE')) { b.act(); return; } }
   else if (near && !(ds < 6 && ds < near.d)) { prompt = near.prompt; key = 'E'; if (inp.take('KeyE')) { near.act(); return; } }
   else if (!m.active && !pl.vehicle) {
     if (ds < 6) { prompt = x('travel'); key = 'E'; if (inp.take('KeyE')) { travelMenu(); return; } }
@@ -324,6 +326,7 @@ function interact() {
 
 // niveaux de détail et foule, calculés pour la caméra du moment
 G.detail = dt => { camera.updateMatrixWorld(); updateVehicles(camera, dt, Q); foule.update(dt, camera, Q); if (G.world.parked) G.world.parked.update(camera, dt || 1); };
+G.ouvre = t => phone(t); G.pause = () => pauseGame();
 const _d = new THREE.Vector3(), _f = new THREE.Vector3(), _r = new THREE.Vector3();
 function focus() { camera.getWorldDirection(_d); const k = _d.y < -0.02 ? Math.min(85, -camera.position.y / _d.y) : 45; return _f.set(camera.position.x + _d.x * k, 0, camera.position.z + _d.z * k); }
 // les premiers pas : rencontre du compagnon et conseils, un à la fois
@@ -368,7 +371,7 @@ function frame() {
   G.traffic.update(dt, eco.obstacles().concat(road), far); if (eco.ride || eco.moving) for (const c of G.traffic.cars) c.obs(still);
   eco.update(dt, still);
   G.act.update(dt); if (G.jobs) G.jobs.update(dt); if (G.tour) G.tour.update(dt); if (G.route) G.route.update(dt, playing);
-  G.light.update(dt, playing); G.mate.update(dt, playing); G.build.update(dt); G.social.update(dt, playing); G.daily.update(dt, playing); if (G.fauna) G.fauna.update(dt, playing); if (G.mer) G.mer.update(dt, playing); if (playing && !ui.busy) story(dt);
+  G.light.update(dt, playing); G.mate.update(dt, playing); G.build.update(dt); G.social.update(dt, playing); G.daily.update(dt, playing); if (G.fauna) G.fauna.update(dt, playing); if (G.mer) G.mer.update(dt, playing); if (G.arbre) G.arbre.update(dt, playing); if (playing && !ui.busy) story(dt);
   for (const v of G.vehicles) { v.marker.visible = !v.rider; v.marker.position.set(v.pos.x, 0, v.pos.z); v.marker.userData.dia.rotation.y += dt * 2; }
   for (const s of G.scrollItems) s.mesh.userData.box.rotation.y += dt * 2;
   G.missions.update(dt);
@@ -381,7 +384,7 @@ function frame() {
     else if (js) { title = js.title; text = js.text; if (js.x !== undefined) tg = js; }
     else if (es) { title = es.title; text = es.text; if (es.x !== undefined) tg = es; }
     else if (G.gpsTarget) { title = '📍 GPS'; text = G.gpsTarget.label; tg = G.gpsTarget; if (Math.hypot(tg.x - pl.pos.x, tg.z - pl.pos.z) < 12) { G.gpsTarget = null; ui.toast(L(['Tu es arrivé !', 'You have arrived!']), true); } }
-    else { const g = m.idleGoal(); title = g.title; text = g.text; if (g.x !== undefined) tg = g; }
+    else { const g = (G.arbre && G.arbre.status()) || m.idleGoal(); title = g.title; text = g.text; if (g.x !== undefined) tg = g; }
     if (tg) text += ` — ${Math.round(Math.hypot(tg.x - pl.pos.x, tg.z - pl.pos.z))} m`;
     const street = G.world.streetAt(pl.pos.x, pl.pos.z); $('cityname').textContent = street ? `${street} · ${G.world.cityName()}` : `${G.world.cityName()} · ${L(G.world.cfg.country)}`;
     ui.setObjective(text, title); G.goalT = m.active || as ? tg : null; if (G.faceGoal && tg) { G.faceGoal = false; const p = pl.pos, d = Math.hypot(tg.x - p.x, tg.z - p.z); if (d > 1 && d < 40) { pl.heading = Math.atan2(tg.x - p.x, tg.z - p.z); pl.yaw = pl.heading + Math.PI; pl.first = true; } } updateGps(tg); G.refreshHud();

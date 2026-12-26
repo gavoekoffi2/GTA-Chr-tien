@@ -49,7 +49,7 @@ export class Crowd {
       p.t += p.speed * dt;
       if (p.t >= p.len) { const adj = w.nodes[p.b].adj; let opts = adj.filter(e => e.to !== p.a); if (!opts.length) opts = adj; const e = opts[Math.random() * opts.length | 0]; p.t = 0; p.a = p.b; p.b = e.to; p.edge = e; p.len = this.len(p.a, p.b); }
       const q = this.point(p), k = Math.min(1, dt * 3), ox = pos.x, oz = pos.z;
-      pos.x += (q.x - pos.x) * k; pos.z += (q.z - pos.z) * k; w.resolve(pos, 0.3); pos.y = w.groundY(pos.x, pos.z);
+      pos.x += (q.x - pos.x) * k; pos.z += (q.z - pos.z) * k; w.ecarte(pos); w.resolve(pos, 0.3); pos.y = w.groundY(pos.x, pos.z);
       const mx = pos.x - ox, mz = pos.z - oz; if (mx * mx + mz * mz > 1e-6) { let d = Math.atan2(mx, mz) - p.ch.root.rotation.y; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; p.ch.root.rotation.y += d * Math.min(1, dt * 6); }
       if (dist < 90) p.ch.update(dt);
     }
@@ -60,8 +60,8 @@ export class Crowd {
   obstacles() { const o = []; for (const p of this.peds) o.push({ x: p.ch.root.position.x, z: p.ch.root.position.z, r: 0.35 }); for (const s of this.statics) if (s.ch.root.visible) o.push({ x: s.ch.root.position.x, z: s.ch.root.position.z, r: 0.35 }); return o; }
 
   // personnages de mission
-  async addStatic(id, x, z, face = 0, anim = 'idle_neutral_01', name = '') {
-    const ch = await createCharacter(npcId(id)); if (['esi', 'sena', 'maman', 'abla', 'papa', 'tonton', 'fillette', 'jeune'].includes(ch.id)) await dress(ch, hash(name || id + x), 1024); const f = this.world.freeNear(x, z, 0.6);
+  async addStatic(id, x, z, face = 0, anim = 'idle_neutral_01', name = '', libre = false) {
+    const ch = await createCharacter(npcId(id)); if (['esi', 'sena', 'maman', 'abla', 'papa', 'tonton', 'fillette', 'jeune'].includes(ch.id)) await dress(ch, hash(name || id + x), 1024, libre); const f = this.world.freeNear(x, z, 0.6);
     ch.root.position.set(f.x, this.world.groundY(f.x, f.z), f.z); ch.root.rotation.y = face; this.scene.add(ch.root); ch.play(anim || 'idle_neutral_01', 0);
     const s = { ch, name, follow: false, base: anim || 'idle_neutral_01', maxSpeed: 5.5, get x() { return ch.root.position.x; }, get z() { return ch.root.position.z; } };
     this.statics.push(s); return s;

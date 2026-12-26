@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { ui } from './ui.js';
 import { pushFrom } from './vehicles.js';
+import { niveau } from './fruits.js';
 
 const DIRS = ['KeyW', 'KeyZ', 'ArrowUp', 'KeyS', 'ArrowDown', 'KeyA', 'KeyQ', 'ArrowLeft', 'KeyD', 'ArrowRight'];
 
@@ -78,7 +79,7 @@ export class Player {
     } else {
       const l = Math.hypot(mv.x, mv.y);
       if (l > 0.08 && !this.override) {
-        const run = input.run, sp = (run ? (this.energy > 5 ? 5.4 : 4.2) : 1.9) * Math.min(1, l) * (this.slow || 1), fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
+        const run = input.run, sp = (run ? (this.energy > 5 ? 5.4 : 4.2) * (1 + 0.03 * niveau('joie')) : 1.9) * Math.min(1, l) * (this.slow || 1), fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
         const dx = (fx * mv.y + rx * mv.x) / l, dz = (fz * mv.y + rz * mv.x) / l;
         this.pos.x += dx * sp * dt; this.pos.z += dz * sp * dt; w.resolve(this.pos, 0.36);
         for (const v of vehicles) pushFrom(this.pos, v, 0.3);

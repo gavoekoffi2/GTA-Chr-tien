@@ -44,12 +44,12 @@ export function carry(ch, kind = 0) {
 }
 // habille un passant d'après un tirage : pagne et foulard pour les mamans, bazin pour les papas, couleurs variées pour les jeunes
 const pick = (a, r) => a[r() * a.length | 0], WAX = TOPS.map((t, i) => (t && t.wax !== undefined ? i : 0)).filter(Boolean), BAZIN = TOPS.map((t, i) => (t && t.bz ? i : 0)).filter(Boolean), PLAIN = [1, 2, 3, 4, 5, 6], BWAX = BOTTOMS.map((t, i) => (t && t.wax !== undefined ? i : 0)).filter(Boolean);
-export async function dress(ch, r = Math.random, size = 1024) {
+export async function dress(ch, r = Math.random, size = 1024, libre = false) {
   const id = ch.id; let t = 0, b = 0;
   if (id === 'maman') { t = pick(WAX, r); b = BWAX[WAX.indexOf(t)]; } else if (id === 'abla') { b = pick(BWAX, r); t = r() < 0.5 ? pick(PLAIN, r) : 1; } else if (id === 'papa') { t = pick(BAZIN, r); b = 0; } else if (id === 'fillette') { t = pick(WAX, r); b = BWAX[WAX.indexOf(t)]; } else if (id === 'esi' || id === 'sena') { t = r() < 0.75 ? pick(WAX, r) : 0; } else if (['kofi', 'kodjo', 'tonton', 'yao', 'enfant'].includes(id)) { const q = r(); t = q < 0.35 ? pick(WAX, r) : q < 0.8 ? pick(PLAIN, r) : 0; b = r() < 0.5 ? 0 : 1 + (r() * 5 | 0); } else if (id === 'jeune' || id === 'edem') b = r() < 0.5 ? 0 : 1 + (r() * 5 | 0);
   if (t || b) await applyOutfit(ch, t, b, size);
   const wk = t && TOPS[t].wax !== undefined ? TOPS[t].wax : b && BOTTOMS[b].wax !== undefined ? BOTTOMS[b].wax : r() * 8 | 0;
   if (id === 'maman') wrap(ch, wk, r() * 3 | 0); else if ((id === 'abla' || id === 'esi') && r() < 0.6) wrap(ch, wk, r() * 3 | 0);
-  if ((id === 'maman' || id === 'abla') && r() < 0.5) { ch.carries = true; carry(ch, r() * 4 | 0); }
+  if (!libre && (id === 'maman' || id === 'abla') && r() < 0.5) { ch.carries = true; carry(ch, r() * 4 | 0); }
   return ch;
 }

@@ -5,6 +5,7 @@ import { S, L, save } from './state.js';
 import { ui, esc } from './ui.js';
 import { audio } from './audio.js';
 import { bubble } from './bubble.js';
+import { niveau } from './fruits.js';
 import { beamMat, glowTex } from './surface.js';
 
 // Noms de quartiers : © les contributeurs d'OpenStreetMap
@@ -48,11 +49,11 @@ export class Light {
     this.hud(true);
   }
   add(i, n) {
-    const v = this.val, before = v[i]; v[i] = Math.min(100, before + n); if (this.G.daily) this.G.daily.track('light', n);
+    const v = this.val, before = v[i]; n *= 1 + 0.06 * niveau('amour'); v[i] = Math.min(100, before + n); if (this.G.daily) this.G.daily.track('light', n);
     if (before < 50 && v[i] >= 50) { this.G.banner(L(['Le quartier s’éveille', 'The district awakens']), this.name(i) + ' — 50 %', true, 3600); audio.sfx('win'); this.decor(); }
     if (before < 100 && v[i] >= 100) this.transformed(i);
   }
-  lose(n, why) { if (S.stars <= 0.05) return; S.stars = Math.max(0, S.stars - n); this.hud(true); if (why && this.G.time - (this.lt || -99) > 12) { this.lt = this.G.time; ui.toast(why); } }
+  lose(n, why) { if (S.stars <= 0.05) return; S.stars = Math.max(0, S.stars - n * (1 - 0.12 * niveau('douceur'))); this.hud(true); if (why && this.G.time - (this.lt || -99) > 12) { this.lt = this.G.time; ui.toast(why); } }
   async transformed(i) {
     const G = this.G, d = this.list[i]; this.decor(); S.money += 3000; audio.sfx('grade'); this.burst(d.x, d.z); if (G.daily) G.daily.trophy('district'); if (G.social) G.social.post('district', this.name(i));
     if (G.cinema && !ui.busy && !G.missions.active && !G.act.active) G.cinema.orbit(d.x, d.z, 9, L(['Quartier transformé', 'District transformed']), this.name(i));
@@ -90,7 +91,7 @@ export class Light {
   praise() {
     const G = this.G, pp = G.player.pos; if (this.party || G.player.vehicle) return; const near = G.crowd.peds.slice().sort((a, b) => a.ch.root.position.distanceTo(pp) - b.ch.root.position.distanceTo(pp)).slice(0, 9);
     near.forEach((p, i) => { const a = i / near.length * 6.283, r = 3.2 + (i % 2) * 1.2, t = G.world.freeNear(pp.x + Math.sin(a) * r, pp.z + Math.cos(a) * r, 0.5), pos = p.ch.root.position; if (pos.distanceTo(pp) > 24) { const s = G.world.freeNear(pp.x + Math.sin(a) * 15, pp.z + Math.cos(a) * 15, 0.5); pos.set(s.x, G.world.groundY(s.x, s.z), s.z); } p.goto = { x: t.x, z: t.z, fx: pp.x, fz: pp.z, anim: i % 3 === 0 ? 'dancing_neutral' : i % 3 === 1 ? 'claphands_01' : 'cheer_01' }; });
-    this.party = { t: 0, peds: near }; audio.playOnce('to_god_be_the_glory'); G.player.override = 'dancing_neutral'; G.banner(L(['Fête de louange !', 'Praise party!']), L(['Le quartier rend gloire à Dieu — Matthieu 5:16', 'The district glorifies God — Matthew 5:16']), true, 4200); this.burst(pp.x, pp.z, 260); if (G.daily) G.daily.trophy('stars'); if (G.social) G.social.post('praise', this.name(this.at(pp.x, pp.z)));
+    this.party = { t: 0, peds: near }; audio.playOnce('to_god_be_the_glory'); G.player.override = 'dancing_neutral'; G.banner(L(['Fête de louange !', 'Praise party!']), L(['Le quartier rend gloire à Dieu — Matthieu 5:16', 'The district glorifies God — Matthew 5:16']), true, 4200); this.burst(pp.x, pp.z, 260); if (G.arbre) G.arbre.seve('praise'); if (G.daily) G.daily.trophy('stars'); if (G.social) G.social.post('praise', this.name(this.at(pp.x, pp.z)));
   }
   endPraise() { const G = this.G, pt = this.party; if (!pt) return; this.party = null; for (const p of pt.peds) { p.goto = null; p.ch.play('walk_neutral', 0.3, p.speed / 1.35); } audio.stopOnce(); if (G.player.override === 'dancing_neutral') G.player.override = null; const pp = G.player.pos; this.add(this.at(pp.x, pp.z), 12); S.stars = 3; this.partyT = 240; G.eco.earn(1500); this.hud(true); ui.toast(L(['« Que votre lumière luise ainsi devant les hommes… » — Matthieu 5:16', '“Let your light so shine before men…” — Matthew 5:16']), true, 6000); }
 
