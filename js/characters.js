@@ -118,6 +118,12 @@ const _s0 = new THREE.Vector3(), _e0 = new THREE.Vector3(), _h0 = new THREE.Vect
 function applyW(bone, qd) { bone.getWorldQuaternion(_q2).premultiply(qd); bone.parent.getWorldQuaternion(_q3); bone.quaternion.copy(_q3.invert().multiply(_q2)); bone.updateMatrixWorld(true); }
 function rotW(bone, axis, angle) { if (bone) applyW(bone, _q1.setFromAxisAngle(axis, angle)); }
 function aimW(bone, from, to) { applyW(bone, _q1.setFromUnitVectors(from, to)); }
+const _u = new THREE.Vector3(), _b0 = new THREE.Matrix4(), _b1 = new THREE.Matrix4(), _h1 = new THREE.Vector3(), _i1 = new THREE.Vector3(), _k1 = new THREE.Vector3(), _n1 = new THREE.Vector3(), _T = new THREE.Vector3();
+// amène le repère (d0, a0) d'un os sur (d1, a1) : d = direction, a = travers
+function frameW(bone, d0, a0, d1, a1) {
+  const f = (m, d, a) => { a.addScaledVector(d, -a.dot(d)).normalize(); return m.makeBasis(d, a, _n1.crossVectors(d, a)); };
+  f(_b0, d0, a0); f(_b1, d1, a1); applyW(bone, _q1.setFromRotationMatrix(_b1.multiply(_b0.transpose())));
+}
 
 export class Character {
   constructor(id, root) {
@@ -151,14 +157,29 @@ export class Character {
   }
   update(dt) { this.mixer.update(dt); if (this.pose) this.riderPose(this.pose); }
   bone(n) { return (this.bones || (this.bones = {}))[n] || (this.bones[n] = this.model.getObjectByName(n)); }
-  // posture assise : buste penché, cuisses écartées, mains posées sur des cibles (guidon, volant)
+  // posture de conduite : buste, jambes sur les repose-pieds ou les pédales, mains refermées sur le guidon ou le volant, regard vivant
   riderPose(o) {
     this.root.updateWorldMatrix(true, true);
-    const F = _f.set(0, 0, 1).applyQuaternion(this.root.getWorldQuaternion(_q1)).normalize(), left = _l.crossVectors(_up, F).normalize();
-    if (o.lean) rotW(this.bone('Bip01_Spine'), left, o.lean);
-    if (o.spread) { rotW(this.bone('Bip01_L_Thigh'), _up, o.spread); rotW(this.bone('Bip01_R_Thigh'), _up, -o.spread); }
+    const F = _f.set(0, 0, 1).applyQuaternion(this.root.getWorldQuaternion(_q1)).normalize(), U = _u.set(0, 1, 0).applyQuaternion(_q1), left = _l.crossVectors(U, F).normalize();
+    if (o.lean) { rotW(this.bone('Bip01_Spine'), left, o.lean * 0.6); rotW(this.bone('Bip01_Spine1'), left, o.lean * 0.4); }
+    if (o.spread) { rotW(this.bone('Bip01_L_Thigh'), U, o.spread); rotW(this.bone('Bip01_R_Thigh'), U, -o.spread); }
+    if (o.feet) { const t = o.feet(); this.solveLeg('L', t[0], F, U, left, 1, o); this.solveLeg('R', t[1], F, U, left, -1, o); }
     if (o.head) { rotW(this.bone('Bip01_Neck'), left, o.head * 0.45); rotW(this.bone('Bip01_Head'), left, o.head * 0.55); }
-    if (o.hands) { const t = o.hands(F, left); this.solveArm('L', t[0], left, 1); this.solveArm('R', t[1], left, -1); }
+    if (o.look) { const y = o.look(); rotW(this.bone('Bip01_Neck'), U, y * 0.4); rotW(this.bone('Bip01_Head'), U, y * 0.6); }
+    this.short = 0; if (o.hands) { const t = o.hands(F, left); if (o.grip) { this.solveArm('L', _T.copy(t[0]).addScaledVector(F, -0.075).addScaledVector(U, 0.045), left, 1); this.holdHand('L', F, U, left, 1, o); this.solveArm('R', _T.copy(t[1]).addScaledVector(F, -0.075).addScaledVector(U, 0.045), left, -1); this.holdHand('R', F, U, left, -1, o); } else { this.solveArm('L', t[0], left, 1); this.solveArm('R', t[1], left, -1); } }
+  }
+  solveLeg(side, T, F, U, left, sign, o) {
+    const th = this.bone(`Bip01_${side}_Thigh`), ca = this.bone(`Bip01_${side}_Calf`), fo = this.bone(`Bip01_${side}_Foot`), to = this.bone(`Bip01_${side}_Toe0`); if (!th || !ca || !fo) return;
+    this.limb(th, ca, fo, T, _p.copy(U).multiplyScalar(0.75).addScaledVector(F, 0.8).addScaledVector(left, sign * (o.open ?? 0.35)));
+    if (to) { fo.getWorldPosition(_e0); to.getWorldPosition(_h0); aimW(fo, _d2.subVectors(_h0, _e0).normalize(), _d3.copy(F).addScaledVector(U, o.toe ?? -0.32).addScaledVector(left, sign * 0.14).normalize()); }
+  }
+  // main posée sur la poignée : paume au-dessus, doigts refermés (angles calculés une fois puis réappliqués)
+  holdHand(side, F, U, left, sign, o) {
+    const ha = this.bone(`Bip01_${side}_Hand`), f = k => this.bone(`Bip01_${side}_Finger${k}`); if (!ha || !f(2) || !f(4)) return;
+    ha.getWorldPosition(_h1); const d0 = f(2).getWorldPosition(_i1).sub(_h1).normalize().clone(), a0 = f(4).getWorldPosition(_i1).sub(f(1).getWorldPosition(_k1)).normalize().clone();
+    frameW(ha, d0, a0, _d2.copy(F).addScaledVector(U, o.slope ?? -0.28).addScaledVector(left, -sign * 0.12).normalize().clone(), _d3.copy(left).multiplyScalar(sign).addScaledVector(U, o.roll ?? -0.12).clone());
+    const key = 'fg' + side; if (this[key] && this[key].o === o) { for (const [b, q] of this[key].l) b.quaternion.copy(q); return; }
+    const l = []; for (const n of [1, 2, 3, 4]) [[n, 0.95], [n + '1', 1.25], [n + '2', 0.8]].forEach(([k, a]) => { const b = f(k); if (b) { rotW(b, left, a * o.grip); l.push([b, b.quaternion.clone()]); } }); this[key] = { o, l };
   }
   // prière : tête inclinée, mains jointes devant la poitrine (montée progressive)
   pray(on) {
@@ -169,10 +190,13 @@ export class Character {
       for (const [v, s, n] of [[a, 1, 'L'], [b, -1, 'R']]) { ch.bone(`Bip01_${n}_Hand`).getWorldPosition(v); v.lerp(_t1.copy(c).addScaledVector(left, 0.034 * s), e); } return [a, b]; } };
   }
   solveArm(side, T, left, sign) {
-    const up = this.bone(`Bip01_${side}_UpperArm`), fo = this.bone(`Bip01_${side}_Forearm`), ha = this.bone(`Bip01_${side}_Hand`); if (!up || !fo || !ha) return;
+    const up = this.bone(`Bip01_${side}_UpperArm`), fo = this.bone(`Bip01_${side}_Forearm`), ha = this.bone(`Bip01_${side}_Hand`); if (up && fo && ha) this.limb(up, fo, ha, T, _p.set(0, -0.8, 0).addScaledVector(left, 0.55 * sign));
+  }
+  // deux segments (bras ou jambe) vers une cible, le coude ou le genou du côté de `pole`
+  limb(up, fo, ha, T, pole) {
     const S = up.getWorldPosition(_s0), E0 = fo.getWorldPosition(_e0), H0 = ha.getWorldPosition(_h0), a = S.distanceTo(E0), b = E0.distanceTo(H0);
-    const dir = _d.subVectors(T, S), dist = dir.length(); dir.normalize(); const d = Math.max(0.05, Math.min(a + b - 0.004, dist)), x = (a * a - b * b + d * d) / (2 * d), h = Math.sqrt(Math.max(0, a * a - x * x));
-    const pole = _p.set(0, -0.8, 0).addScaledVector(left, 0.55 * sign); pole.addScaledVector(dir, -pole.dot(dir)).normalize();
+    const dir = _d.subVectors(T, S), dist = dir.length(); dir.normalize(); const d = Math.max(0.05, Math.min(a + b - 0.004, dist)), x = (a * a - b * b + d * d) / (2 * d), h = Math.sqrt(Math.max(0, a * a - x * x)); this.short = Math.max(this.short || 0, dist - d);
+    pole.addScaledVector(dir, -pole.dot(dir)).normalize();
     const E = _e1.copy(S).addScaledVector(dir, x).addScaledVector(pole, h), Tc = _t1.copy(S).addScaledVector(dir, d);
     aimW(up, _d2.subVectors(E0, S).normalize(), _d3.subVectors(E, S).normalize());
     fo.getWorldPosition(E0); ha.getWorldPosition(H0); aimW(fo, _d2.subVectors(H0, E0).normalize(), _d3.subVectors(Tc, E0).normalize());

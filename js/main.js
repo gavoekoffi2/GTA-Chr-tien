@@ -6,7 +6,9 @@ import { World, CITIES, rng32 } from './world.js';
 import { createCharacter, loadAnimations, CHARACTERS, applyOutfit, TOPS, BOTTOMS, waxCanvas } from './characters.js';
 import { Input, Player } from './player.js';
 import { Vehicle, Traffic } from './vehicles.js';
-import { setVehicleNight, setPlateStyle } from './cars.js';
+import { setVehicleNight, setPlateStyle, setVehicleQuality, loadVehicles, loadVehicleHD, updateVehicles } from './cars.js';
+import { foule } from './foule.js';
+import { Passants } from './passants.js';
 import { Crowd, makeMarker, makeItem } from './npc.js';
 import { Missions } from './missions.js';
 import { Economy, PRICE, fmt } from './economy.js';
@@ -100,7 +102,7 @@ async function enterCity(id, spawn) {
   G.switching = true;
   clearBubbles(); for (const k of ['fauna', 'mate', 'build']) if (G[k]) { G[k].dispose(); G[k] = null; } if (G.light) G.light.dispose();
   if (G.jobs) G.jobs.dispose(); if (G.act) G.act.dispose(); G.gps = null; G.gpsTarget = null;
-  if (G.missions) G.missions.dispose(); if (G.eco) G.eco.dispose(); if (G.crowd) G.crowd.dispose(); if (G.traffic) G.traffic.dispose();
+  if (G.missions) G.missions.dispose(); if (G.eco) G.eco.dispose(); if (G.crowd) G.crowd.dispose(); if (G.traffic) G.traffic.dispose(); if (G.passants) G.passants.dispose();
   if (G.player && G.player.vehicle) G.player.exit();
   for (const v of G.vehicles) v.dispose(); G.vehicles = []; for (const s of G.scrollItems) G.scene.remove(s.mesh); G.scrollItems = [];
   if (G.world) G.world.dispose();
@@ -112,7 +114,7 @@ async function enterCity(id, spawn) {
   if (!G.player.ch) await setCharacter(S.char);
   G.player.teleport(f.x, f.z, openHeading(world, f));
   G.crowd = new Crowd(G.scene, world, Q); await G.crowd.init(G.player.pos); progress(0.85);
-  G.traffic = new Traffic(G.scene, world, Q, G.player.pos); if (!weather.G) weather.init(G);
+  G.traffic = new Traffic(G.scene, world, Q, G.player.pos, camera); G.passants = new Passants(world, Q, camera); if (!weather.G) weather.init(G);
   if (S.owned.moto) G.spawnOwn('moto'); if (S.owned.car) G.spawnOwn('sedan');
   placeScrolls();
   if (!G.daily) { G.daily = new Daily(G); G.social = new Social(G); G.light = new Light(G); G.cinema = new Cinema(G); G.map = new BigMap(G); ui.onTalk = (who, open) => G.cinema.speak(who, open); } G.daily.setup(); G.light.setup();
@@ -126,6 +128,8 @@ async function enterCity(id, spawn) {
 }
 // regarde du côté le plus dégagé, avec de la place derrière pour la caméra
 function openHeading(w, p) { let best = 0, bs = -1; const run = (a, m) => { let d = 0.8; while (d < m && w.free(p.x + Math.sin(a) * d, p.z + Math.cos(a) * d, 0.3)) d += 0.8; return Math.min(d, m); }; for (let i = 0; i < 24; i++) { const a = i / 24 * 6.283, s = run(a, 60) + run(a + Math.PI, 5) * 6; if (s > bs) { bs = s; best = a; } } return best; }
+// modèles très détaillés des véhicules : chargés en arrière-plan, sans retarder le jeu
+async function richVehicles() { const L = Q === 'high' ? ['moto', 'sedan', 'hatch', 'minibus', 'suv', 'pickup', 'scooter', 'trike', 'ambulance', 'bus', 'truck'] : Q === 'medium' ? ['moto', 'sedan'] : []; await new Promise(r => setTimeout(r, 2500)); for (const t of L) await loadVehicleHD(t).catch(e => console.warn(e)); }
 G.spawnOwn = function (type) {
   const key = type === 'moto' ? 'moto' : 'car'; if (!S.owned[key]) return null;
   let v = this.vehicles.find(q => q.type === type && !q.lent);
@@ -291,13 +295,14 @@ function interact() {
   if (eco.ride) { const n = eco.nearby(); prompt = n.prompt; if (inp.take('KeyE')) n.act(); inp.take('KeyF'); ui.setPrompt(prompt, 'E'); return; }
   if (pl.vehicle) { if (Math.abs(pl.vehicle.speed) < 3 && inp.take('KeyF')) { pl.exit(); return; } }
   else { let near = null; for (const v of G.vehicles) if (Math.hypot(v.pos.x - pp.x, v.pos.z - pp.z) < v.radius + 2.2) near = v; if (near) { prompt = near.isMoto ? x('enter') : x('drive'); key = 'F'; if (inp.take('KeyF')) { pl.enter(near); return; } } }
-  const near = eco.nearby(), an = G.act.nearby(), jn = G.jobs ? G.jobs.nearby() : null;
+  const near = eco.nearby(), of = !m.active && !pl.vehicle ? m.nearOffer() : null; let an = G.act.nearby(), jn = G.jobs ? G.jobs.nearby() : null;
+  if (of && !G.act.busyEvent()) an = jn = null; // une mission toute proche passe avant le reste
   if (G.act.active) { ui.setPrompt(prompt, key); inp.take('KeyE'); return; }
   if (m.prompt) { prompt = m.prompt; key = 'E'; }
   else if (jn && !G.act.busyEvent()) { prompt = jn.prompt; key = 'E'; if (inp.take('KeyE')) { jn.act(); return; } }
   else if (an) { prompt = an.prompt; key = 'E'; if (inp.take('KeyE')) { an.act(); return; } }
   else if (!m.active && m.nearOffer() && !pl.vehicle && !G.act.busyEvent()) { const o = m.nearOffer(); prompt = `${o.npc ? L(TALK) : L(START)} — ${L(o.def.title)}`; key = 'E'; if (inp.take('KeyE')) { eco.endJob(true); m.start(o); return; } }
-  else if (!m.active && (G.build.nearby() || G.fauna.nearby())) { const b = G.build.nearby() || G.fauna.nearby(); prompt = b.prompt; key = 'E'; if (inp.take('KeyE')) { b.act(); return; } }
+  else if (!m.active && (G.build.nearby() || (G.fauna && G.fauna.nearby()))) { const b = G.build.nearby() || (G.fauna && G.fauna.nearby()); prompt = b.prompt; key = 'E'; if (inp.take('KeyE')) { b.act(); return; } }
   else if (near) { prompt = near.prompt; key = 'E'; if (inp.take('KeyE')) { near.act(); return; } }
   else if (!m.active && !pl.vehicle) {
     const st = w.poi('station');
@@ -311,6 +316,8 @@ function interact() {
   inp.take('KeyE'); inp.take('KeyF');
 }
 
+// niveaux de détail et foule, calculés pour la caméra du moment
+G.detail = dt => { camera.updateMatrixWorld(); updateVehicles(camera, dt, Q); foule.update(dt, camera, Q); if (G.world.parked) G.world.parked.update(camera, dt || 1); };
 const _d = new THREE.Vector3(), _f = new THREE.Vector3();
 function focus() { camera.getWorldDirection(_d); const k = _d.y < -0.02 ? Math.min(85, -camera.position.y / _d.y) : 45; return _f.set(camera.position.x + _d.x * k, 0, camera.position.z + _d.z * k); }
 // les premiers pas : rencontre du compagnon et conseils, un à la fois
@@ -341,15 +348,16 @@ function frame() {
   const frozen = !playing || ui.busy > 0;
   if (playing && !ui.busy && inp.take('Tab')) phone(); if (playing && !ui.busy && inp.take('KeyM')) G.map.open(); if (playing && !ui.busy && inp.take('KeyC')) cin.openPhoto();
   if (playing && !ui.busy && (inp.take('KeyP') || inp.take('Escape'))) { pauseGame(); draw(); return; }
-  const peds = G.crowd.obstacles(), units = eco.vehicles(), evCar = G.act.event && G.act.event.car ? [G.act.event.car] : [], all = G.traffic.cars.concat(G.vehicles, units, evCar);
+  const peds = G.passants.obstacles(pl.pos, pl.vehicle ? 46 : 30, G.crowd.obstacles()), units = eco.vehicles(), evCar = G.act.event && G.act.event.car ? [G.act.event.car] : [], all = G.traffic.cars.concat(G.vehicles, units, evCar);
   pl.pedBrake = false; pl.update(dt, inp, frozen, all, pl.vehicle ? peds : []);
   if (pl.pedBrake && G.time - pedToast > 8) { pedToast = G.time; ui.toast(x('peds')); }
   const film = cin.update(dt); if (cin.active || G.state !== 'play') camera.layers.disable(1); else camera.layers.enable(1);
   const far = film && (cin.shot || G.state === 'menu') ? focus() : pl.pos;
   G.crowd.update(dt, { x: pl.pos.x, z: pl.pos.z, inVehicle: !!pl.vehicle }, far === pl.pos ? undefined : far);
-  const me = { x: pl.pos.x, z: pl.pos.z, r: pl.vehicle ? pl.vehicle.radius : 0.4, ref: pl.vehicle }, parked = G.vehicles.concat(evCar).filter(v => !v.rider).map(v => ({ x: v.pos.x, z: v.pos.z, r: v.radius, ref: v }));
-  G.traffic.update(dt, peds.concat([me], parked, eco.obstacles()), far);
-  eco.update(dt, peds.concat(parked, G.traffic.cars.map(c => ({ x: c.pos.x, z: c.pos.z, r: c.radius, ref: c }))));
+  G.passants.update(dt, far, G.night || 0); if (!pl.vehicle) G.passants.push(pl.pos);
+  const still = peds.slice(); for (const v of G.vehicles.concat(evCar)) if (!v.rider) v.obs(still); const road = still.slice(); if (pl.vehicle) pl.vehicle.obs(road); else road.push({ x: pl.pos.x, z: pl.pos.z, r: 0.4 });
+  G.traffic.update(dt, eco.obstacles().concat(road), far); if (eco.ride || eco.moving) for (const c of G.traffic.cars) c.obs(still);
+  eco.update(dt, still);
   G.act.update(dt); if (G.jobs) G.jobs.update(dt);
   G.light.update(dt, playing); G.mate.update(dt, playing); G.build.update(dt); G.social.update(dt, playing); G.daily.update(dt, playing); if (G.fauna) G.fauna.update(dt, playing); if (playing && !ui.busy) story(dt);
   for (const v of G.vehicles) { v.marker.visible = !v.rider; v.marker.position.set(v.pos.x, 0, v.pos.z); v.marker.userData.dia.rotation.y += dt * 2; }
@@ -372,7 +380,7 @@ function frame() {
     if (ui.touch) { ui.show('tb-job', !!own); ui.show('tb-horn', !!pl.vehicle); }
   }
   if (G.goalT && playing) { goal.visible = true; goal.position.set(G.goalT.x, 0, G.goalT.z); goal.userData.dia.rotation.y += dt * 2; } else goal.visible = false;
-  updateBubbles(dt, camera, !playing || !!cin.shot || !!cin.photo); G.eye = camera.position; weather.update(dt, playing); G.world.update(dt, G.time); updateSky(dt); light.follow(film ? focus() : pl.pos); if (playing) watchPerf(raw);
+  updateBubbles(dt, camera, !playing || !!cin.shot || !!cin.photo); G.eye = camera.position; G.detail(dt); weather.update(dt, playing); G.world.update(dt, G.time); updateSky(dt); light.follow(film ? focus() : pl.pos); if (playing) watchPerf(raw);
   const ac = audio.ctxState; ac.inVehicle = !!pl.vehicle; ac.speed = pl.speed; ac.moto = !!(pl.vehicle && pl.vehicle.isMoto); ac.busy = ui.busy > 0; ac.night = G.night || 0; ac.shore = G.world.shore ? Math.max(0, 1 - Math.max(0, G.world.shoreZ(pl.pos.x) - pl.pos.z) / 160) : 0; audio.update(dt);
   mmT -= dt; if (mmT <= 0 && playing) { mmT = 0.1; drawMinimap(); }
   saveT += dt; if (saveT > 12 && playing && !m.active && !eco.ride) { saveT = 0; S.pos = { c: S.city, x: pl.pos.x, z: pl.pos.z }; save(); }
@@ -386,10 +394,11 @@ async function boot() {
   addEventListener('pointerdown', () => audio.unlock(), { once: true }); addEventListener('keydown', () => audio.unlock(), { once: true });
   requestAnimationFrame(frame);
   try {
-    progress(0.1); await loadAnimations(); progress(0.2);
+    progress(0.06); setVehicleQuality(Q); const T0 = ['moto', 'scooter', 'trike', 'sedan', 'hatch', 'suv', 'pickup', 'minibus', 'ambulance', 'bus', 'truck']; let nl = 0; const step = p => p.then(v => { progress(0.06 + 0.26 * ++nl / (T0.length + 2)); return v; });
+    await Promise.all([step(loadAnimations()), step(foule.load(G.scene, Q)), ...T0.map(t => step(loadVehicles([t])))]);
     await enterCity(CITIES[S.city] ? S.city : 'lome', 'saved');
   } catch (e) { console.error(e); $('loadtext').textContent = 'Erreur : ' + (e.message || e); return; }
-  ui.show('loading', false); showMenu(); pulse.init(G);
+  ui.show('loading', false); showMenu(); pulse.init(G); richVehicles();
   $('btn-continue').onclick = async () => { audio.unlock(); audio.sfx('tap'); await pulse.consent(); ui.show('menu', false); if (!S.started) openCharsel(true); else startPlay(); };
   $('btn-new').onclick = async () => { const r = await ui.modal(`<p>${x('confirmNew')}</p>`, [x('no'), x('yes')]); if (r === 1) { await pulse.consent(); reset(); S.started = false; ui.show('menu', false); ui.show('loading'); if (G.player.vehicle) G.player.exit(); G.player.ch.dispose(); G.player.ch = null; await enterCity('lome', 'new'); ui.show('loading', false); openCharsel(true); } };
   $('btn-lang').onclick = () => { S.lang = S.lang === 'fr' ? 'en' : 'fr'; save(); showMenu(); };

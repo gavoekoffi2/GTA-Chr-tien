@@ -1,6 +1,7 @@
 // Joueur : commandes (clavier, souris, tactile), déplacement à pied et caméra à la troisième personne.
 import * as THREE from 'three';
 import { ui } from './ui.js';
+import { pushFrom } from './vehicles.js';
 
 const DIRS = ['KeyW', 'KeyZ', 'ArrowUp', 'KeyS', 'ArrowDown', 'KeyA', 'KeyQ', 'ArrowLeft', 'KeyD', 'ArrowRight'];
 
@@ -37,7 +38,7 @@ export class Input {
   update() {
     const k = this.keys; let x = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.KeyQ || k.ArrowLeft ? 1 : 0), y = (k.KeyW || k.KeyZ || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
     if (Math.abs(this.joy.x) + Math.abs(this.joy.y) > 0.08) { x = this.joy.x; y = this.joy.y; }
-    this.move.x = x; this.move.y = y; this.run = !!(k.ShiftLeft || k.ShiftRight || this.runLock || this.sprint || this.joySprint || Math.hypot(this.joy.x, this.joy.y) > 0.85);
+    this.move.x = x; this.move.y = y; this.move.hand = !!k.Space || !!this.brake; this.run = !!(k.ShiftLeft || k.ShiftRight || this.runLock || this.sprint || this.joySprint || Math.hypot(this.joy.x, this.joy.y) > 0.85);
   }
   clear() { this.pressed = {}; this.look.dx = this.look.dy = 0; }
 }
@@ -50,9 +51,9 @@ export class Player {
   setCharacter(ch) { const v = this.vehicle, pas = this.passenger; if (this.ch) this.ch.dispose(); this.ch = ch; this.scene.add(ch.root); ch.root.position.copy(this.pos); ch.root.rotation.y = this.heading; ch.play('idle_neutral_01', 0); if (v) v.seat(ch, pas ? 1 : 0, !pas); }
   teleport(x, z, heading = 0) { if (this.vehicle) this.exit(); this.pos.set(x, this.world.groundY(x, z), z); this.heading = heading; this.yaw = heading + Math.PI; this.first = true; if (this.ch) { this.ch.root.position.copy(this.pos); this.ch.root.rotation.set(0, heading, 0); } }
   // monte sur un véhicule : comme conducteur, ou comme passager (zémidjan, taxi)
-  enter(v, passenger = false) { this.vehicle = v; this.passenger = passenger; if (!passenger) v.rider = this; this.override = null; v.seat(this.ch, passenger ? 1 : 0, !passenger); this.ch.currentName = null; this.ch.play('sit_chair_idle_neutral_01', 0); }
+  enter(v, passenger = false) { this.vehicle = v; v.b.hero = true; this.ch.root.visible = true; this.passenger = passenger; if (!passenger) v.rider = this; this.override = null; v.seat(this.ch, passenger ? 1 : 0, !passenger); }
   exit() {
-    const v = this.vehicle; if (!v) return; this.vehicle = null; if (v.rider === this) v.rider = null; if (!this.passenger) { v.speed = 0; v.steer = 0; v.visual(0); } this.passenger = false;
+    const v = this.vehicle; if (!v) return; this.vehicle = null; if (v.rider === this) v.rider = null; if (!this.passenger) v.halt(); v.b.hero = false; this.passenger = false;
     const ch = this.ch; ch.pose = null; this.scene.add(ch.root); ch.root.visible = true;
     const sx = Math.cos(v.heading), sz = -Math.sin(v.heading); let p = null;
     for (const s of [1, -1]) { const x = v.pos.x + sx * (v.radius + 0.9) * s, z = v.pos.z + sz * (v.radius + 0.9) * s; if (this.world.free(x, z, 0.4)) { p = { x, z }; break; } }
@@ -61,24 +62,24 @@ export class Player {
   }
   update(dt, input, frozen, vehicles, obstacles) {
     const w = this.world, mv = frozen ? { x: 0, y: 0 } : input.move;
-    if (!frozen) { this.yaw -= input.look.dx * 0.0052; this.pitch = Math.max(-0.25, Math.min(1.25, this.pitch + input.look.dy * 0.004)); this.dist = Math.max(2.2, Math.min(14, this.dist + input.zoom * 0.5)); }
+    if (!frozen) { if (Math.abs(input.look.dx) + Math.abs(input.look.dy) > 1) this.lookT = 1.4; this.yaw -= input.look.dx * 0.0052; this.pitch = Math.max(-0.25, Math.min(1.25, this.pitch + input.look.dy * 0.004)); this.dist = Math.max(2.2, Math.min(14, this.dist + input.zoom * 0.5)); }
     input.look.dx = input.look.dy = 0; input.zoom = 0;
     if (this.vehicle) {
       const v = this.vehicle;
       if (!this.passenger) {
         let stop = false; const sh = Math.sin(v.heading), chh = Math.cos(v.heading);
         for (const o of obstacles) { const dx = o.x - v.pos.x, dz = o.z - v.pos.z, al = dx * sh + dz * chh; if (al > 0 && al < 3 + v.speed * 0.7 && Math.abs(dx * chh - dz * sh) < 1.4) { stop = true; this.pedBrake = true; break; } }
-        v.drive(dt, { x: mv.x, y: stop && v.speed > 0 ? -1 : mv.y }, w, vehicles); if (stop && v.speed > 0 && mv.y > 0) v.speed = Math.max(0, v.speed - 30 * dt);
+        v.drive(dt, { x: mv.x, y: stop && v.speed > 0 ? -1 : mv.y, hand: !frozen && mv.hand }, w, vehicles); if (stop && v.speed > 0) v.speed = Math.max(0, v.speed - 22 * dt); if (v.imp > 1.6) this.shake = Math.min(1, (this.shake || 0) + v.imp * 0.09);
       }
       this.pos.copy(v.pos); this.heading = v.heading; this.speed = v.speed;
-      if (Math.abs(v.speed) > 2) { let d = (v.heading + Math.PI) - this.yaw; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; this.yaw += d * Math.min(1, dt * 1.6); }
+      if (Math.abs(v.speed) > 1.5 && (this.lookT || 0) <= 0) { let d = (v.heading + Math.PI + (v.lat || 0) * 0.02 * Math.sign(v.speed)) - this.yaw; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; this.yaw += d * Math.min(1, dt * (1.2 + Math.min(2.2, Math.abs(v.speed) * 0.14))); this.pitch += (0.2 - this.pitch) * Math.min(1, dt * 0.5); } if (this.lookT > 0) this.lookT -= dt;
     } else {
       const l = Math.hypot(mv.x, mv.y);
       if (l > 0.08 && !this.override) {
         const run = input.run, sp = (run ? (this.energy > 5 ? 5.4 : 4.2) : 1.9) * Math.min(1, l) * (this.slow || 1), fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
         const dx = (fx * mv.y + rx * mv.x) / l, dz = (fz * mv.y + rz * mv.x) / l;
         this.pos.x += dx * sp * dt; this.pos.z += dz * sp * dt; w.resolve(this.pos, 0.36);
-        for (const v of vehicles) { const ex = this.pos.x - v.pos.x, ez = this.pos.z - v.pos.z, rr = v.radius * 0.8 + 0.3, d2 = ex * ex + ez * ez; if (d2 < rr * rr && d2 > 1e-4) { const d = Math.sqrt(d2); this.pos.x = v.pos.x + ex / d * rr; this.pos.z = v.pos.z + ez / d * rr; } }
+        for (const v of vehicles) pushFrom(this.pos, v, 0.3);
         let d = Math.atan2(dx, dz) - this.heading; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; this.heading += d * Math.min(1, dt * 11);
         this.ch.play(run && l > 0.5 ? 'run_neutral' : 'walk_neutral', 0.18, run ? 1.75 : Math.max(0.8, sp / 1.4)); this.speed = sp; this.running = run && l > 0.5;
       } else { this.speed = 0; this.running = false; this.ch.play(this.override || 'idle_neutral_01', 0.25); }
@@ -87,11 +88,13 @@ export class Player {
     }
     this.ch.update(dt);
     // caméra
-    const inV = !!this.vehicle, dist = this.dist * (inV ? (this.vehicle.type === 'bus' ? 3 : this.vehicle.isMoto ? 1.25 : 1.6) : 1), th = inV ? 1.55 : 1.45;
+    const inV = !!this.vehicle, dist = this.dist * (inV ? (this.vehicle.model.cam || (this.vehicle.isMoto ? 1.12 : 1.5)) + Math.min(0.22, Math.abs(this.vehicle.speed) * 0.009) : 1), th = inV ? (this.vehicle.model.eye || (this.vehicle.isMoto ? 1.5 : 1.45)) : 1.45;
     const tx = this.pos.x, ty = this.pos.y + th, tz = this.pos.z, cp = Math.cos(this.pitch), ox = Math.sin(this.yaw) * cp, oy = Math.sin(this.pitch), oz = Math.cos(this.yaw) * cp;
     let dd = dist; for (let s = 0.6; s <= dist; s += 0.5) { const y = ty + oy * s; if (y < 14 && !w.free(tx + ox * s, tz + oz * s, 0.25)) { dd = Math.max(0.5, s - 0.45); break; } }
     const want = new THREE.Vector3(tx + ox * dd, Math.max(0.35, ty + oy * dd), tz + oz * dd);
     if (this.first) { this.camPos.copy(want); this.first = false; } else this.camPos.lerp(want, Math.min(1, dt * 12));
-    this.cam.position.copy(this.camPos); this.cam.lookAt(tx, ty, tz);
+    this.cam.position.copy(this.camPos); if (inV) { const k = Math.min(1, dt * 5), a = Math.min(2.2, Math.max(0, this.vehicle.speed) * 0.09); this.ahead = (this.ahead || 0) + (a - (this.ahead || 0)) * k; } else this.ahead = 0;
+    if (this.shake > 0.01) { this.shake *= Math.exp(-dt * 6); const q = this.shake * 0.16, t = performance.now() * 0.045; this.cam.position.x += Math.sin(t * 1.3) * q; this.cam.position.y += Math.sin(t * 1.9 + 1) * q; }
+    this.cam.lookAt(tx + Math.sin(this.heading) * this.ahead, ty, tz + Math.cos(this.heading) * this.ahead);
   }
 }

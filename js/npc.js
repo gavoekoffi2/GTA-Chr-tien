@@ -15,7 +15,7 @@ export function npcId(want) { // évite que le PNJ soit le sosie du joueur
 }
 
 export class Crowd {
-  constructor(scene, world, quality) { this.scene = scene; this.world = world; this.peds = []; this.statics = []; this.n = quality === 'low' ? 6 : quality === 'medium' ? 11 : 22; }
+  constructor(scene, world, quality) { this.scene = scene; this.world = world; this.peds = []; this.statics = []; this.n = quality === 'low' ? 5 : quality === 'medium' ? 8 : 15; }
   async init(center) {
     const ids = STREET.filter(k => k !== S.char);
     const jobs = [];

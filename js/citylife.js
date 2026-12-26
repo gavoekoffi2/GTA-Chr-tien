@@ -1,6 +1,6 @@
 // Vie des rues : murs de clôture, poteaux et fils électriques, véhicules garés, vendeuses sous parasol, kiosques, pneus.
 import * as THREE from 'three';
-import { buildStatic, VM } from './cars.js';
+import { Parked } from './parked.js';
 import { signTexture } from './world.js';
 
 const TILE = 420;
@@ -78,26 +78,25 @@ export function decorate(w) {
   inst(w, mergeGeo([tr(new THREE.CylinderGeometry(0.09, 0.14, 8, 6), 0, 4, 0), tr(new THREE.BoxGeometry(1.25, 0.09, 0.09), 0, 7.7, 0)]), w.mat(afr ? 'flat:#8f8a80' : 'flat:#5a4a3a'), poles, (d, it) => { d.rotation.y = it[3]; }, false);
   if (wire.length && q !== 'low') { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3)); const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x14161a })); l.frustumCulled = false; w.group.add(l); }
 
-  // ---------- motos et voitures garées ----------
-  const motos = [], cars = { sedan: [], hatch: [], pickup: [] }, MC = [0xb3261e, 0x1f4f9a, 0x15161a, 0x1d6b3f, 0xc8c9cc, 0x7a1f6b, 0xd98a00], CC = [0xe6e6e2, 0xd9dadb, 0xa8adb3, 0x70757c, 0x24262b, 0x1f3352, 0x6b1b1b, 0x2f4a36, 0xb9a57c];
-  const maxM = Math.round(230 * K * (afr ? 1 : 0.35)), maxC = Math.round(130 * K);
-  const row = (E, s, side, n) => { const nx = -E.dz * side, nz = E.dx * side, off = E.e.w / 2 + 1.35, h = Math.atan2(E.dx, E.dz) + side * (Math.PI / 2 - 0.45); for (let k = 0; k < n && motos.length < maxM; k++) { const x = E.n.x + E.dx * (s + k * 0.8) + nx * off, z = E.n.z + E.dz * (s + k * 0.8) + nz * off; if (w.free(x, z, 0.5) && claim(x, z, 0.38)) motos.push([x, 0, z, h + (rng() - 0.5) * 0.3, MC[rng() * MC.length | 0]]); } };
-  for (const [k, n] of [['market', 30], ['station', 12], ['church', 9], ['hospital', 8], ['school', 6], ['stadium', 6], ['dealer', 8]]) { const p = w.pois[k]; if (!p) continue; let left = Math.round(n * (afr ? 1 : 0.4)); for (const E of edges) { if (left <= 0) break; if (E.e.cls > 3) continue; const mx = (E.n.x + E.m.x) / 2, mz = (E.n.z + E.m.z) / 2; if (Math.hypot(mx - p.x, mz - p.z) > 75) continue; const c = Math.min(left, 3 + (rng() * 4 | 0)); row(E, 3 + rng() * Math.max(1, E.l - 9), rng() < 0.5 ? 1 : -1, c); left -= c; } }
-  for (const E of edges) {
-    if (E.e.cls > 2) { if (E.e.cls === 3 && rng() < 0.12 * K && E.l > 20) row(E, 4 + rng() * (E.l - 10), rng() < 0.5 ? 1 : -1, 1 + (rng() * 2 | 0)); continue; }
-    for (let s = 8; s < E.l - 8; s += 16) {
-      const r = rng(), side = rng() < 0.5 ? 1 : -1;
-      if (r < 0.2 * K && motos.length < maxM) row(E, s, side, 1 + (rng() * 3 | 0));
-      else if (r < 0.2 * K + 0.22 * K) { const tot = cars.sedan.length + cars.hatch.length + cars.pickup.length; if (tot >= maxC) continue; const nx = -E.dz * side, nz = E.dx * side, off = E.e.w / 2 + 1.3, x = E.n.x + E.dx * s + nx * off, z = E.n.z + E.dz * s + nz * off;
-        if (!w.free(x, z, 1.3) || w.onRoad(x, z) || nearPoi(x, z, 9) || !claim(x, z, 2.5)) continue; const t = rng() < 0.55 ? 'sedan' : rng() < 0.7 ? 'hatch' : 'pickup', h = Math.atan2(E.dx, E.dz) + (rng() < 0.5 ? Math.PI : 0), L = t === 'pickup' ? 2.6 : t === 'hatch' ? 1.9 : 2.2;
-        cars[t].push([x, 0, z, h, CC[rng() * CC.length | 0]]); const c = Math.cos(h), sn = Math.sin(h), P = (lx, lz) => [x + lx * c + lz * sn, z - lx * sn + lz * c], a = P(-0.85, -L), b = P(0.85, -L), d2 = P(0.85, L), e2 = P(-0.85, L); w.addPoly([a[0], a[1], b[0], b[1], d2[0], d2[1], e2[0], e2[1]]); }
-    }
+  // ---------- véhicules garés : files de motos, voitures sur le bas-côté, minibus à la gare, tricycles au marché ----------
+  const col = new THREE.Color(), P = w.parked = new Parked(w.group, q), MC = [0xb3261e, 0xb3261e, 0x1f4f9a, 0x15161a, 0x1d6b3f, 0xc8c9cc, 0x7a1f6b, 0xd98a00], CC = [0xe6e6e2, 0xd9dadb, 0xe6e6e2, 0xa8adb3, 0x70757c, 0x24262b, 0x1f3352, 0x6b1b1b, 0x2f4a36, 0xb9a57c, 0x8a6f4a, 0x9a1f1f], pick = L => L[rng() * L.length | 0];
+  const DIM = { sedan: [0.88, 2.28], taxi: [0.88, 2.28], hatch: [0.85, 1.92], suv: [0.94, 2.5], pickup: [0.92, 2.7], minibus: [0.88, 2.45], truck: [1.22, 4.5], trike: [0.66, 1.9] }, FAR = q === 'low' ? 0.5 : 1; let nM = 0, nC = 0;
+  const slots = edges.reduce((a, E) => a + (E.e.cls <= 2 ? E.l / 16 : 0), 0) || 1, maxM = 1500 * FAR * (afr ? 1 : 0.2), maxC = 1000 * FAR * (afr ? 1 : 1.5), pM = Math.min(afr ? 0.26 : 0.05, maxM / 2.2 / slots), pC = Math.min(afr ? 0.3 : 0.62, maxC / slots);
+  const row = (E, s, side, n) => { const nx = -E.dz * side, nz = E.dx * side, off = E.e.w / 2 + 1.35, h = Math.atan2(E.dx, E.dz) + side * (Math.PI / 2 - 0.45); for (let k = 0; k < n; k++) { const x = E.n.x + E.dx * (s + k * 0.82) + nx * off, z = E.n.z + E.dz * (s + k * 0.82) + nz * off; if (!w.free(x, z, 0.5) || !claim(x, z, 0.38)) continue; const t = rng() < 0.16 ? 'scooter' : 'moto'; P.add(t, x, z, h + (rng() - 0.5) * 0.3, pick(MC), -0.15); w.collide(x - 0.3, z - 0.3, x + 0.3, z + 0.3); nM++; } };
+  const bay = (E, s, side, t, col, off = E.e.w / 2 + 1.3) => { const nx = -E.dz * side, nz = E.dx * side, x = E.n.x + E.dx * s + nx * off, z = E.n.z + E.dz * s + nz * off, [W, L] = DIM[t], h = Math.atan2(E.dx, E.dz) + ((w.cfg.left ? side < 0 : side > 0) === (rng() < 0.85) ? 0 : Math.PI);
+    for (const k of [-L * 0.8, 0, L * 0.8]) if (!w.free(x + E.dx * k, z + E.dz * k, W + 0.35) || w.onRoad(x + E.dx * k, z + E.dz * k)) return false; if (nearPoi(x, z, 8) || !claim(x, z, L)) return false;
+    P.add(t, x, z, h + (rng() - 0.5) * 0.05, col); nC++; const c = Math.cos(h), sn = Math.sin(h), Q = (lx, lz) => [x + lx * c + lz * sn, z - lx * sn + lz * c], a = Q(-W, -L), b = Q(W, -L), d = Q(W, L), e = Q(-W, L); w.addPoly([a[0], a[1], b[0], b[1], d[0], d[1], e[0], e[1]]); return true; };
+  const kind = () => { const r = rng(); return afr ? (r < 0.3 ? 'sedan' : r < 0.52 ? 'hatch' : r < 0.66 ? 'suv' : r < 0.8 ? 'pickup' : r < 0.88 ? 'minibus' : r < 0.95 ? 'taxi' : r < 0.975 ? 'trike' : 'truck') : (r < 0.5 ? 'hatch' : r < 0.75 ? 'sedan' : r < 0.95 ? 'suv' : 'minibus'); }, tint = t => t === 'taxi' ? w.cfg.taxi : t === 'minibus' ? (w.id === 'lagos' ? 0xf2c200 : 0xe9e9e4) : t === 'trike' ? pick(MC) : t === 'truck' ? pick([0x2d6fa3, 0xc9a227, 0x8a2a2a, 0xe6e6e2]) : pick(CC);
+  // d'abord les lieux vivants
+  for (const [k, n, L, m] of [['market', 34, ['trike', 'pickup', 'truck', 'trike', 'minibus'], 12], ['station', 14, ['minibus', 'minibus', 'taxi', 'minibus', 'bus'], 16], ['church', 14, ['sedan', 'suv', 'hatch', 'minibus'], 9], ['hospital', 10, ['taxi', 'suv', 'sedan'], 6], ['school', 8, ['hatch', 'minibus'], 3], ['stadium', 10, ['sedan', 'pickup', 'hatch', 'suv'], 9], ['dealer', 12, ['hatch', 'suv'], 3], ['beach', 10, ['suv', 'sedan', 'hatch'], 7]]) {
+    const p = w.pois[k]; if (!p) continue; let left = Math.round(n * (afr ? 1 : 0.3)), lc = m; const near = edges.filter(E => E.e.cls <= 3 && Math.hypot((E.n.x + E.m.x) / 2 - p.x, (E.n.z + E.m.z) / 2 - p.z) < 95);
+    for (const E of near) { if (left <= 0) break; const c = Math.min(left, 3 + (rng() * 5 | 0)); row(E, 3 + rng() * Math.max(1, E.l - 9), rng() < 0.5 ? 1 : -1, c); left -= c; }
+    for (let i = 0; i < near.length * 3 && lc > 0; i++) { const E = pick(near), t = pick(L.filter(t => DIM[t])); if (E.l > 14 && bay(E, 6 + rng() * (E.l - 12), rng() < 0.5 ? 1 : -1, t, tint(t))) lc--; }
   }
-  const paintM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.4 }), col = new THREE.Color();
-  const park = (type, list, lean) => { if (!list.length) return; const g = buildStatic(type); inst(w, g.paint, paintM, list, (d, it, i, im) => { d.rotation.order = 'YXZ'; d.rotation.set(0, it[3], lean); im.setColorAt(i, col.setHex(it[4])); }); inst(w, g.rest, VM.solid, list, d => { d.rotation.order = 'YXZ'; }, true); };
-  // (la seconde passe réutilise la même orientation)
-  const park2 = (type, list, lean) => { if (!list.length) return; const g = buildStatic(type), f = (d, it) => { d.rotation.order = 'YXZ'; d.rotation.set(0, it[3], lean); }; inst(w, g.paint, paintM, list, (d, it, i, im) => { f(d, it); im.setColorAt(i, col.setHex(it[4])); }); inst(w, g.rest, VM.solid, list, f); };
-  park2('moto', motos, 0.16); for (const t in cars) park2(t, cars[t], 0);
+  for (const E of edges) {
+    if (E.e.cls > 2) { if (E.e.cls === 3 && E.l > 20) { if (rng() < 0.16 * (afr ? 1 : 0.3) && nM < maxM) row(E, 4 + rng() * (E.l - 10), rng() < 0.5 ? 1 : -1, 1 + (rng() * 2 | 0)); if (rng() < (afr ? 0.1 : 0.5) && nC < maxC * 1.2) { const t = kind(); if (t !== 'truck') bay(E, 7 + rng() * (E.l - 14), rng() < 0.5 ? 1 : -1, t, tint(t)); } } continue; }
+    for (let s = 8; s < E.l - 8; s += 16) { const r = rng(), side = rng() < 0.5 ? 1 : -1; if (r < pM) row(E, s, side, 1 + (rng() * 4 | 0)); else if (r < pM + pC) { const t = kind(); bay(E, s, side, t, tint(t)); } }
+  }
 
   // ---------- vendeuses sous parasol, kiosques, piles de pneus ----------
   const para = [], goods = [], kiosks = [], tyres = [], PC = [0xc0392b, 0x2471a3, 0xd4ac0d, 0x1e8449, 0xca6f1e, 0xf2f2ee, 0x7d3c98], GC = [0xc0392b, 0xe67e22, 0xf1c40f, 0x27ae60, 0x8e5a2b, 0xf5f5dc, 0x6b3f1d], KC = [0x1f5fa8, 0xd4ac0d, 0xc0392b, 0x1e8449, 0xe9e2d0];
@@ -112,6 +111,7 @@ export function decorate(w) {
       else if (tyres.length < 14 && afr) { if (!claim(x, z, 1.4)) continue; tyres.push([x, 0, z, h]); w.collide(x - 0.5, z - 0.5, x + 0.5, z + 0.5); }
     }
   }
+  w.vendors = para.map(p => [p[0], p[2], p[3] + Math.PI / 2]).concat(kiosks.map(k => [k[0] + Math.sin(k[3]) * 1.1, k[2] + Math.cos(k[3]) * 1.1, k[3] + Math.PI]));
   const wood = new THREE.MeshStandardMaterial({ color: 0x6b5236, roughness: 0.9 });
   inst(w, mergeGeo([tr(new THREE.CylinderGeometry(0.03, 0.03, 2.3, 5), 0.5, 1.15, 0.45), tr(new THREE.BoxGeometry(1.5, 0.06, 0.8), 0, 0.8, 0), ...[[-0.68, -0.33], [0.68, -0.33], [-0.68, 0.33], [0.68, 0.33]].map(([x, z]) => tr(new THREE.BoxGeometry(0.05, 0.8, 0.05), x, 0.4, z)), tr(new THREE.BoxGeometry(0.34, 0.42, 0.34), -1.0, 0.21, 0.5)]), wood, para, (d, it) => { d.rotation.y = it[3]; });
   inst(w, tr(new THREE.ConeGeometry(1.35, 0.5, 8, 1, true), 0.5, 2.45, 0.45), new THREE.MeshStandardMaterial({ roughness: 0.8, side: THREE.DoubleSide }), para, (d, it, i, im) => { d.rotation.y = it[3]; im.setColorAt(i, col.setHex(it[4])); });

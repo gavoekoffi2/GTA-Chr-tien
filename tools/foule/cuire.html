@@ -1,0 +1,50 @@
+<!doctype html><html><head><base href="/"></head><body><canvas id="game"></canvas>
+<script type="importmap">{"imports":{"three":"/vendor/three/three.module.js","three/addons/":"/vendor/three/addons/"}}</script>
+<script type="module">
+// Prépare un habitant « léger » : maillage unique, atlas d'images, os utiles, postures de conduite. Piloté par cuire.cjs.
+import * as THREE from 'three'; import { createCharacter } from '/js/characters.js'; import { dress, wrap, carry } from '/js/dress.js'; import { applyOutfit } from '/js/characters.js'; import { Vehicle } from '/js/vehicles.js'; import { loadVehicles } from '/js/cars.js';
+let bodyMesh; const KEEP = ['Bip01','Pelvis','Spine','Spine1','Spine2','Neck','Head','L_Clavicle','R_Clavicle','L_UpperArm','R_UpperArm','L_Forearm','R_Forearm','L_Hand','R_Hand','L_Thigh','R_Thigh','L_Calf','R_Calf','L_Foot','R_Foot','L_Toe0','R_Toe0'].map((n, i) => i ? 'Bip01_' + n : n);
+const load = u => new Promise((r, j) => { const i = new Image(); i.onload = () => r(i); i.onerror = j; i.src = u; }), scene = new THREE.Scene();
+const px = (img, w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, w, h); return g.getImageData(0, 0, w, h); };
+async function imgOf(t) { for (let i = 0; i < 100 && !(t.image && (t.image.complete !== false) && t.image.width); i++) await new Promise(r => setTimeout(r, 50)); return t.image; }
+// zones du vêtement : chaque îlot de texture suit la partie du corps qui le porte (haut, jambes, pieds)
+function zones(o, legs) {
+  const G = o.geometry, ix = G.index.array, n = G.attributes.position.count, uv = G.attributes.uv, B = o.skeleton.bones, P = [...Array(n).keys()], f = i => { while (P[i] !== i) i = P[i] = P[P[i]]; return i; }, cl = B.map(b => /Thigh|Calf/.test(b.name) ? 0 : /Foot|Toe/.test(b.name) ? 1 : 2), W = new Map();
+  for (let i = 0; i < ix.length; i += 3) { const a = f(ix[i]); P[f(ix[i + 1])] = a; P[f(ix[i + 2])] = f(a); } const si = new THREE.Vector4(), sw = new THREE.Vector4();
+  for (let i = 0; i < n; i++) { const r = f(i), w = W.get(r) || W.set(r, [0, 0, 0]).get(r); si.fromBufferAttribute(G.attributes.skinIndex, i); sw.fromBufferAttribute(G.attributes.skinWeight, i); for (let q = 0; q < 4; q++) w[cl[si.getComponent(q)]] += sw.getComponent(q); }
+  const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d', { willReadFrequently: true }); g.lineWidth = 4; g.lineJoin = 'round';
+  for (let i = 0; i < ix.length; i += 3) { const w = W.get(f(ix[i])), k = w.indexOf(Math.max(...w)); if (k === 1 || (k === 0 && !legs)) continue; g.fillStyle = g.strokeStyle = '#fff'; g.beginPath(); for (let q = 0; q < 3; q++) { const x = uv.getX(ix[i + q]) * 512, y = uv.getY(ix[i + q]) * 512; q ? g.lineTo(x, y) : g.moveTo(x, y); } g.closePath(); g.fill(); g.stroke(); }
+  return g.getImageData(0, 0, 512, 512).data;
+}
+window.bake = async (L) => {
+  await loadVehicles(['sedan', 'moto', 'scooter']); const ch = await createCharacter(L.id); if (L.top || L.bot) await applyOutfit(ch, L.top || 0, L.bot || 0, 1024); if (L.wrap) wrap(ch, L.wrap[0], L.wrap[1]); if (L.carry !== undefined) carry(ch, L.carry);
+  scene.add(ch.root); ch.root.updateMatrixWorld(true); const bones = KEEP.map(n => ch.bone(n)); if (bones.some(b => !b)) throw new Error('os ' + KEEP.filter((n, i) => !bones[i])); const near = b => { while (b && !bones.includes(b)) b = b.parent; return Math.max(0, bones.indexOf(b)); };
+  // inverses de repos : ceux du squelette de la peau
+  let skel = null; ch.model.traverse(o => { if (o.isSkinnedMesh && !skel) skel = o; }); const inv = bones.map(b => { const i = skel.skeleton.bones.indexOf(b); return i >= 0 ? skel.skeleton.boneInverses[i].clone() : null; });
+  // os absents de la peau : inverse = inverse de sa matrice de repos, déduite du parent
+  const restW = inv.map(m => m && m.clone().invert()); bones.forEach((b, i) => { if (!restW[i]) { const p = bones.indexOf(b.parent); restW[i] = (p >= 0 ? restW[p].clone() : new THREE.Matrix4()).multiply(b.matrix); inv[i] = restW[i].clone().invert(); } });
+  // atlas 1024×512 : corps 512, tête 320, cheveux 192, accessoires 160, teintes unies
+  const A = document.createElement('canvas'); A.width = 1024; A.height = 512; const g = A.getContext('2d', { willReadFrequently: true }), slots = new Map(), free = [[512, 320, 160], [672, 320, 160], [832, 320, 160]]; let sw = 0;
+  const slot = async (m) => { const key = m.map ? m.map.uuid : m.color.getHexString(); if (slots.has(key)) return slots.get(key); let r;
+    if (m.map && !m.userData.uni) { const n = m.name, im = await imgOf(m.map); r = n === 'body' ? [0, 0, 512] : n === 'head' ? [512, 0, 320] : n === 'opacity' ? [832, 0, 192] : free.shift(); const D = px(im, r[2], r[2]); let S = null, Z = null; if (n === 'body') { S = px(await load(`/assets/chars/${ch.def.file}_body_r.webp`), r[2], r[2]).data; Z = zones(bodyMesh, (L.bot || 0) >= 7 || /papa|esi|sena|akou|fillette/.test(L.id)); }
+      for (let i = 0; i < D.data.length; i += 4) { const a = D.data[i + 3]; D.data[i + 3] = n === 'opacity' ? (a > 100 ? 160 : 0) : S ? (S[i] > 70 || Z[i + 3] < 128 ? 160 : 255) : n === 'head' ? 160 : 255; if (n === 'opacity' && a <= 100) { D.data[i] = 20; D.data[i + 1] = 16; D.data[i + 2] = 14; } } g.putImageData(D, r[0], r[1]); r = { x: r[0], y: r[1], s: r[2], rep: n !== 'body' && n !== 'head' && n !== 'opacity' }; }
+    else { const x = 832 + (sw % 12) * 16, y = 196 + (sw / 12 | 0) * 16; sw++; g.fillStyle = '#' + m.color.getHexString(); g.fillRect(x, y, 16, 16); const D = g.getImageData(x, y, 16, 16); for (let i = 3; i < D.data.length; i += 4) D.data[i] = 160; g.putImageData(D, x, y); r = { x: x + 8, y: y + 8, s: 0 }; } slots.set(key, r); return r; };
+  const P = [], N = [], U = [], J = [], W = [], I = [], Q = [], v = new THREE.Vector3(), n = new THREE.Vector3(), nm = new THREE.Matrix3(), si = new THREE.Vector4(), sk = new THREE.Vector4();
+  const list = []; ch.root.traverse(o => { if (o.isMesh && o.visible) list.push(o); }); bodyMesh = list.find(o => o.isSkinnedMesh && (Array.isArray(o.material) ? o.material[0] : o.material).name === 'body');
+  for (const o of list) {
+    const m = Array.isArray(o.material) ? o.material[0] : o.material; if (!m.visible) continue; const G = o.geometry, ps = G.attributes.position, ns = G.attributes.normal, uv = G.attributes.uv, ix = G.index ? G.index.array : [...Array(ps.count).keys()], S = await slot(m), T = [];
+    if (o.isSkinnedMesh) T.push([o.bindMatrix.clone(), null, null]); else { let b = o; while (b && !bones.includes(b)) b = b.parent; const k = bones.indexOf(b), base = restW[k].clone().multiply(b.matrixWorld.clone().invert()).multiply(o.matrixWorld); if (o.isInstancedMesh) for (let i = 0; i < o.count; i++) { const q = new THREE.Matrix4(); o.getMatrixAt(i, q); let c = null; if (o.instanceColor) { c = new THREE.Color(); o.getColorAt(i, c); } T.push([base.clone().multiply(q), k, c]); } else T.push([base, k, null]); }
+    for (const [M, k, c] of T) { const v0 = P.length / 3; nm.getNormalMatrix(M); let S2 = S; if (c) S2 = await slot({ map: null, color: m.color.clone().multiply(new THREE.Color(Math.round(c.r * 6) / 6, Math.round(c.g * 6) / 6, Math.round(c.b * 6) / 6)), name: 'uni' });
+      for (let i = 0; i < ps.count; i++) { v.fromBufferAttribute(ps, i).applyMatrix4(M); n.fromBufferAttribute(ns, i).applyMatrix3(nm).normalize(); P.push(v.x, v.y, v.z); N.push(n.x, n.y, n.z); let a = uv ? uv.getX(i) : 0, b = uv ? uv.getY(i) : 0; if (S2.rep) { a = a - Math.floor(a * 0.999); b = b - Math.floor(b * 0.999); } a = Math.min(0.998, Math.max(0.002, a)); b = Math.min(0.998, Math.max(0.002, b)); U.push((S2.x + a * S2.s) / 1024, (S2.y + b * S2.s) / 512);
+        if (k !== null) { J.push(k, 0, 0, 0); W.push(1, 0, 0, 0); } else { si.fromBufferAttribute(G.attributes.skinIndex, i); sk.fromBufferAttribute(G.attributes.skinWeight, i); const w = {}; for (let q = 0; q < 4; q++) { const wt = sk.getComponent(q); if (wt > 0) { const t = near(o.skeleton.bones[si.getComponent(q)]); w[t] = (w[t] || 0) + wt; } } const e = Object.entries(w).sort((a, b) => b[1] - a[1]).slice(0, 4), s = e.reduce((a, b) => a + b[1], 0) || 1; for (let q = 0; q < 4; q++) { J.push(e[q] ? +e[q][0] : 0); W.push(e[q] ? e[q][1] / s : 0); } } }
+      for (let i = 0; i < ix.length; i++) I.push(ix[i] + v0); const gr = o.isSkinnedMesh ? (m.name === 'body' ? 0 : 1) : 2; for (let i = 0; i < ix.length; i += 3) Q.push(gr); }
+  }
+  // squelette : parents, translations de repos, postures de conduite (rotations locales)
+  const par = bones.map(b => { let p = b.parent; while (p && !bones.includes(p)) p = p.parent; return p ? bones.indexOf(p) : -1; }), poses = {}, mid = bones.map(b => { let q = b.parent, c = 0; while (q && !bones.includes(q) && q !== ch.root) { c++; q = q.parent; } return c; }), pos = b => [b.position.x, b.position.y, b.position.z], rest = bones.map(pos), rootQ = bones[0].parent.matrixWorld.clone().premultiply(ch.root.matrixWorld.clone().invert()).elements;
+  const grab = () => bones.map(b => { const q = b.quaternion; return [q.x, q.y, q.z, q.w]; });
+  if (L.carry === undefined) for (const [k, t, pl] of [['drive', 'sedan', 0], ['ride', 'moto', 0], ['pillion', 'moto', 1], ['scoot', 'scooter', 0]]) { const V = new Vehicle(t, 0xffffff, scene, { dirt: { value: 0 } }); V.place(0, 0, 0); V.seat(ch, pl); poses[k] = grab(); scene.add(ch.root); V.dispose(); }
+  const url = A.toDataURL('image/png'); ch.dispose();
+  return { P, N, U, J, W, I, Q, par, mid, rest, rootQ, inv: inv.map(m => { const e = m.elements; return [e[0], e[4], e[8], e[12], e[1], e[5], e[9], e[13], e[2], e[6], e[10], e[14]]; }), poses, g: ch.def.g, hs: ch.hipScale, url };
+};
+window.READY = true;
+</script></body></html>

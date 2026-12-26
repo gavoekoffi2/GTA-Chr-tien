@@ -43,7 +43,7 @@ export class Mate {
     ui.toast(L([`🤝 ${n} t’accompagne : +25 % de Lumière à ses côtés. « Deux valent mieux qu’un. » — Ecclésiaste 4:9`, `🤝 ${n} walks with you: +25% Light at their side. “Two are better than one.” — Ecclesiastes 4:9`]), true, 8000); audio.sfx('win'); this.meeting = false; save();
   }
   face(q) { this.ch.root.rotation.y = Math.atan2(q.x - this.p.x, q.z - this.p.z); }
-  seat(v) { this.riding = v; v.seat(this.ch, 1, false); this.ch.currentName = null; this.ch.play('sit_chair_idle_neutral_01', 0); }
+  seat(v) { this.riding = v; v.seat(this.ch, 1, false); }
   unseat() { const ch = this.ch, v = this.riding; this.riding = null; ch.pose = null; this.G.scene.add(ch.root); const pp = this.G.player.pos, c = Math.cos(v.heading), n = Math.sin(v.heading), k = v.radius + 0.9, at = [[-c * k, n * k], [-n * k * 1.4, -c * k * 1.4], [n * k * 1.4, c * k * 1.4], [c * k, -n * k]].map(([x, z]) => ({ x: v.pos.x + x, z: v.pos.z + z })).find(q => this.G.world.free(q.x, q.z, 0.4) && Math.hypot(q.x - pp.x, q.z - pp.z) > 1), f = at || this.G.world.freeNear(v.pos.x - c * k, v.pos.z + n * k, 0.4); this.p.set(f.x, this.G.world.groundY(f.x, f.z), f.z); ch.root.position.copy(this.p); ch.root.rotation.set(0, v.heading, 0); ch.root.visible = true; ch.currentName = null; ch.play('idle_neutral_01', 0); }
   toggle() { S.mate.on = !S.mate.on; if (S.mate.on) this.spawn(); else this.remove(); save(); }
   nearby() { const G = this.G; if (!this.ch || this.riding || G.player.vehicle || this.p.distanceTo(G.player.pos) > 2.1 || this.cool > 0) return null; return { prompt: L([`Parler avec ${this.name}`, `Talk with ${this.name}`]), act: () => this.talk() }; }

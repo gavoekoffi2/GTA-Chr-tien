@@ -32,7 +32,13 @@ export function installShading(tier) {
   S.fog_fragment = '';
   S.tonemapping_fragment = /* glsl */`#ifdef USE_FOG
   { float zd=length(vZw); vec3 zv=vZw/max(zd,1e-3); float zq=zv.y*zAir.y, zi=zAir.x*exp(-max(cameraPosition.y,0.)*zAir.y)*(abs(zq)>1e-4?(1.-exp(-min(zd*zq,40.)))/zq:zd);
-    float zf_=1.-exp(-zi); zf_=max(zf_,smoothstep(zAir.z*.8,zAir.z,zd)); vec3 zh_=texture2D(zHaze,vec2(atan(zv.z,zv.x)*.15915494+.5,sqrt(clamp(zv.y,0.,.6)/.6))).rgb; gl_FragColor.rgb=mix(gl_FragColor.rgb,zh_,zf_); }
+    float zf_=1.-exp(-zi); zf_=max(zf_,smoothstep(zAir.z*.8,zAir.z,zd)); vec3 zh_=texture2D(zHaze,vec2(atan(zv.z,zv.x)*.15915494+.5,sqrt(clamp(zv.y,0.,.6)/.6))).rgb; 
+    #ifdef ZPREM
+     gl_FragColor.rgb=mix(gl_FragColor.rgb,zh_*gl_FragColor.a,zf_);
+    #else
+     gl_FragColor.rgb=mix(gl_FragColor.rgb,zh_,zf_);
+    #endif
+ }
   #endif\n` + S.tonemapping_fragment;
 
   // ---------- pellicule ----------
@@ -48,7 +54,7 @@ export function installShading(tier) {
   S.lights_pars_begin = PARS + S.lights_pars_begin;
   S.lights_fragment_begin = S.lights_fragment_begin
     .replace('IncidentLight directLight;', /* glsl */`IncidentLight directLight;
-    vec3 zzP=((vec4(geometryPosition,1.)-viewMatrix[3])*viewMatrix).xyz, zzN=transformNormalByInverseViewMatrix(geometryNormal,viewMatrix); vec4 zzA=zzT(zzP,zzN);
+    vec3 zzP=((vec4(geometryPosition,1.)-viewMatrix[3])*viewMatrix).xyz, zzN=transformNormalByInverseViewMatrix(geometryNormal,viewMatrix), zzG=transformNormalByInverseViewMatrix(nonPerturbedNormal,viewMatrix); vec4 zzA=zzT(zzP,zzG);
     float zzS=1.-smoothstep(.2,1.1,zzA.r-zzP.y), zzF=1.;`)
     // le soleil est la première lumière directionnelle : ombre fine près du joueur, carte d'ombre de la ville au-delà
     .replace(/(directionalLightShadow = directionalLightShadows\[ i \];[\s\S]*?: 1\.0;)/, /* glsl */`$1
@@ -58,7 +64,7 @@ export function installShading(tier) {
   #if defined( RE_IndirectDiffuse )
   { float zv=mix(zzA.g,1.,clamp(zzP.y/zGeo.y,0.,1.)*.85), zu=.5+.5*zzN.y; irradiance*=mix(.3,1.,zv); iblIrradiance=iblIrradiance*mix(.16,1.,zv)+zFac*(1.-zv)*(1.-.35*zzN.y);
     iblIrradiance+=zBnc*zzA.b*(1.-zu*.82)*(1.-.55*clamp(zzP.y/26.,0.,1.));
-    if(zGeo.z>.004){ vec3 zl=texture2D(zT2,(zzP.xz+zzN.xz*2.6-zOrg.xy)*zOrg.zw).rgb*zGeo.z; float zy=zzP.y; iblIrradiance+=zl*(zzN.y>0.?mix(.62,1.,zzN.y):mix(.62,.2,-zzN.y))*(1.-smoothstep(4.6,9.5,zy)); } }
+    if(zGeo.z>.004){ vec3 zl=texture2D(zT2,(zzP.xz+zzG.xz*2.6-zOrg.xy)*zOrg.zw).rgb*zGeo.z; float zy=zzP.y; iblIrradiance+=zl*(zzN.y>0.?mix(.62,1.,zzN.y):mix(.62,.2,-zzN.y))*(1.-smoothstep(4.6,9.5,zy)); } }
   #endif
   #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
   { vec3 zr=transformNormalByInverseViewMatrix(reflect(-geometryViewDir,geometryNormal),viewMatrix); float zv=mix(zzA.g,1.,clamp(zzP.y/zGeo.y,0.,1.)*.85), zs=sqrt(clamp(1.-zv,0.,1.)), zw=.08+material.roughness*.5, zo=smoothstep(zs-zw-.06,zs+zw,zr.y); vec3 zc=zFac*.33+zBnc*zzA.b*.2+texture2D(zT2,(zzP.xz+zr.xz*6.-zOrg.xy)*zOrg.zw).rgb*zGeo.z*.16;

@@ -45,7 +45,7 @@ export class Economy {
     for (const k of keys) { const p = w.pois[k]; if (!p) continue; this.stands.push(Object.assign(w.roadside(p.x, p.z, 4), { poi: k })); if (['station', 'market', 'landmark', 'hospital', 'church'].includes(k)) this.ranks.push(Object.assign(w.roadside(p.x, p.z, -9), { poi: k })); }
     const men = Object.keys(CHARACTERS).filter(k => CHARACTERS[k].g === 'm' && k !== 'enfant' && k !== 'papa');
     for (let i = 0; i < (q === 'low' ? 2 : 3); i++) { const v = new Vehicle('moto', [0xb3261e, 0x1f4f9a, 0x1d6b3f][i], G.scene); v.addRider(men[(i * 3 + 1) % men.length], 0, w.id === 'cotonou' ? 5 : 0); this.units.push({ v, kind: 'zem', stand: null, busy: false }); }
-    for (let i = 0; i < (q === 'low' ? 1 : 2); i++) { const v = new Vehicle('taxi', w.cfg.taxi, G.scene, { driver: true, darkBumper: true, rhd: !!w.cfg.left, plate: i }); this.units.push({ v, kind: 'taxi', stand: null, busy: false }); }
+    for (let i = 0; i < (q === 'low' ? 1 : 2); i++) { const v = new Vehicle('taxi', w.cfg.taxi, G.scene, { rhd: !!w.cfg.left, plate: i, slogan: w.cfg.style ? 9 : 1 + i * 3 }); v.addRider(['tonton', 'mensah'][i % 2], 0); this.units.push({ v, kind: 'taxi', stand: null, busy: false }); }
     this.assign(true);
     // points d'intérêt de la vie quotidienne
     for (const u of this.units) this.inter.push({ unit: u, r: u.kind === 'zem' ? 3 : 3.8, get x() { return u.v.pos.x; }, get z() { return u.v.pos.z; }, prompt: () => (u.busy || G.player.vehicle ? null : t(u.kind)), act: () => this.rideMenu(u) });
@@ -63,7 +63,7 @@ export class Economy {
   newBottle() { const w = this.world, c = this.G.player.pos, a = Math.random() * 6.283, d = 60 + Math.random() * 480, p = w.roadPoint(c.x + Math.cos(a) * d, c.z + Math.sin(a) * d, 60), m = makeItem(0x3fae6a); m.scale.setScalar(0.7); m.position.set(p.x, w.groundY(p.x, p.z), p.z); this.G.scene.add(m); return { mesh: m, x: p.x, z: p.z }; }
   dispose() { this.dead = true; const sc = this.G.scene; for (const u of this.units) u.v.dispose(); for (const b of this.bottles) sc.remove(b.mesh); if (this.offerMarker) sc.remove(this.offerMarker); this.endJob(true); this.units = []; this.bottles = []; this.inter = []; this.ride = null; }
   vehicles() { return this.units.map(u => u.v); }
-  obstacles() { return this.units.map(u => ({ x: u.v.pos.x, z: u.v.pos.z, r: u.v.radius, ref: u.v })); }
+  obstacles() { const o = []; for (const u of this.units) u.v.obs(o); return o; }
 
   // place les zémidjans et taxis libres aux stations les plus proches du joueur
   assign(force) {
@@ -105,11 +105,11 @@ export class Economy {
   }
   async endRide(skip) {
     const r = this.ride; if (!r || r.ending) return; r.ending = true; const G = this.G, v = r.unit.v;
-    if (skip && r.dest.path && r.dest.path.length > 1) { await ui.fade(true); const p = r.dest.path, n = p.length; this.nav.start(v, p[n - 2], p[n - 1]); v.ai.t = v.ai.len; const q = this.nav.point(v.ai, v.isMoto); v.pos.set(q.x, 0, q.z); v.speed = 0; }
+    if (skip && r.dest.path && r.dest.path.length > 1) { await ui.fade(true); const p = r.dest.path, n = p.length; this.nav.start(v, p[n - 2], p[n - 1]); v.ai.t = v.ai.len; const q = this.nav.point(v.ai, v.isMoto); v.pos.set(q.x, 0, q.z); v.halt(); }
     else if (skip) { await ui.fade(true); const f = this.world.roadside(r.dest.x, r.dest.z, 2); v.place(f.x, f.z, f.h); }
     G.player.exit(); G.player.first = true; if (skip) await ui.fade(false);
     S.money = Math.max(0, S.money - r.fare); audio.sfx('pay'); G.refreshHud(); ui.toast(t('arrived', { p: fmt(r.fare) }));
-    r.unit.busy = false; r.unit.stand = { x: v.pos.x, z: v.pos.z, h: v.heading, temp: true }; v.ai = null; v.speed = 0; this.ride = null; save();
+    r.unit.busy = false; r.unit.stand = { x: v.pos.x, z: v.pos.z, h: v.heading, temp: true }; v.ai = null; v.halt(); this.ride = null; save();
   }
 
   // ---------- carburant ----------
@@ -165,7 +165,8 @@ export class Economy {
     if (!this.canDrive()) { this.endJob(); return; } const v = pl.vehicle;
     if (j.state === 'seek' && D(j.cust, pp) < 5.5 && Math.abs(v.speed) < 1.3) {
       const c = j.cust, i = G.crowd.statics.indexOf(c); if (i >= 0) G.crowd.statics.splice(i, 1); v.seat(c.ch, 1, false);
-      const opts = this.destinations().filter(d => D(d, pp) > 250 && d.label !== t('goal')), d = opts[Math.random() * opts.length | 0] || { label: '…', x: pp.x + 300, z: pp.z };
+      const opts = this.destinations().filter(d => D(d, pp) > 250 && d.label !== t('goal')), d = Object.assign({}, opts[Math.random() * opts.length | 0] || { label: '…', x: pp.x + 300, z: pp.z }), rs = w.roadside(d.x, d.z, 0, 0.6); d.x = rs.x; d.z = rs.z; // on dépose toujours au bord de la route
+     
       const q = this.quote('zem', d); j.dest = d; j.len = q.len; j.bumps = 0; j.state = 'carry'; v.bumped = false; this.targets = [d]; ui.toast(`« ${t('please', { d: d.label })} »`, false, 4500); if (G.jobs) G.jobs.onPickup(j, this);
     } else if (j.state === 'carry') {
       if (v.bumped) { j.bumps++; v.bumped = false; } if (pl.pedBrake && !j.pb) { j.bumps++; j.pb = true; } else if (!pl.pedBrake) j.pb = false;

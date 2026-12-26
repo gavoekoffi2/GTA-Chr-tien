@@ -175,7 +175,7 @@ export const SHOP = [
 const CAT = [['Pour tes véhicules', 'For your vehicles'], ['Pour toi', 'For you'], ['Investir (revenus chaque matin)', 'Invest (income every morning)'], ['Bénir les autres', 'Bless others']];
 export function upgradeVehicle(v) {
   if (!v || v.lent || v.upg) return v; v.upg = true; const up = S.up || {};
-  if (up.engine) v.maxSpeed *= 1.15; if (up.tank) { v.tank *= 1.6; } return v;
+  if (up.engine) { v.maxSpeed *= 1.15; v.up = Object.assign(v.up || {}, { engine: 1.18 }); } if (up.tank) { v.tank *= 1.6; } return v;
 }
 
 // ================================================================= module
@@ -243,7 +243,7 @@ export class Jobs {
     if (k === 'taxi' && (!W.zem.recommended || !S.up.permis)) { await ui.say(who, tx(TT.locked, { n: who })); return; }
     const c = await ui.choose(who, L(b.intro), [L(TT.accept), L(TT.later)]); if (c !== 0) return;
     if (G.eco.job) G.eco.endJob(true);
-    const s = this.world.roadside(n.x, n.z, 5), v = new Vehicle(b.veh, b.veh === 'taxi' ? this.world.cfg.taxi : b.vcolor, G.scene, b.veh === 'taxi' ? { driver: false, darkBumper: true, rhd: !!this.world.cfg.left, plate: 3 } : {});
+    const s = this.world.roadside(n.x, n.z, 5), v = new Vehicle(b.veh, b.veh === 'taxi' ? this.world.cfg.taxi : b.vcolor, G.scene, b.veh === 'taxi' ? { rhd: !!this.world.cfg.left, plate: 2, slogan: this.world.cfg.style ? 9 : 1 } : {});
     v.owned = true; v.lent = true; v.fuel = v.tank * 0.6; v.place(s.x, s.z, s.h); v.pos.y = this.world.groundY(s.x, s.z);
     v.marker = makeMarker(0xf5c542, false); v.marker.userData.dia.position.y = b.veh === 'moto' ? 1.9 : 2.4; G.scene.add(v.marker); G.vehicles.push(v);
     this.shift = { kind: k, v, earned: 0, rides: 0, boss: n, warned: false, start: W.day };
