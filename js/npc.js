@@ -85,23 +85,23 @@ export class Crowd {
 }
 
 // Repère lumineux (mission, objet à ramasser)
-const beamGeo = new THREE.CylinderGeometry(0.62, 0.62, 5, 24, 1, true);
+const beamGeo = new THREE.CylinderGeometry(0.98, 0.98, 1.15, 40, 1, true);
 let _beamTex, _ringTex;
 function beamTex() { if (_beamTex) return _beamTex; const cv = document.createElement('canvas'); cv.width = 4; cv.height = 128; const g = cv.getContext('2d'), gr = g.createLinearGradient(0, 128, 0, 0); gr.addColorStop(0, 'rgba(255,255,255,.75)'); gr.addColorStop(0.25, 'rgba(255,255,255,.28)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 4, 128); return _beamTex = new THREE.CanvasTexture(cv); }
 function ringTex() { if (_ringTex) return _ringTex; const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d'), gr = g.createRadialGradient(64, 64, 30, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.62, 'rgba(255,255,255,.16)'); gr.addColorStop(0.8, 'rgba(255,255,255,.95)'); gr.addColorStop(0.9, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return _ringTex = new THREE.CanvasTexture(cv); }
-const diaGeo = new THREE.OctahedronGeometry(0.28);
+const diaGeo = new THREE.ConeGeometry(0.15, 0.2, 4, 1).rotateX(Math.PI);
 export function makeMarker(color = 0xf5c542, beam = true) {
   const g = new THREE.Group();
-  const d = new THREE.Mesh(diaGeo, new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.2 })); d.scale.y = 1.6; d.position.y = 2.45; g.add(d);
-  if (beam) { const b = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ map: beamTex(), color, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })); b.position.y = 2.5; g.add(b);
-    const r = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2), new THREE.MeshBasicMaterial({ map: ringTex(), color, transparent: true, opacity: 0.9, depthWrite: false })); r.rotation.x = -Math.PI / 2; r.position.y = 0.09; g.add(r); }
+  const d = new THREE.Mesh(diaGeo, new THREE.MeshBasicMaterial({ color, toneMapped: false })); d.position.y = 2.45; g.add(d);
+  if (beam) { const b = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ map: beamTex(), color, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false, toneMapped: false })); b.position.y = 0.6; g.add(b);
+    const r = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2), new THREE.MeshBasicMaterial({ map: ringTex(), color, transparent: true, opacity: 0.75, depthWrite: false, toneMapped: false })); r.rotation.x = -Math.PI / 2; r.position.y = 0.09; g.add(r); }
   g.traverse(o => o.layers.set(1)); g.userData.dia = d; return g; // calque 1 : masqué pendant les plans filmés et les photos
 }
 export function makeItem(color = 0xf5c542) {
   const g = new THREE.Group();
   const m = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.52, 0.16), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.55, roughness: 0.5 })); m.position.y = 1.0; m.castShadow = true; g.add(m);
   const r = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.66, 24), new THREE.MeshBasicMaterial({ color: 0xffe9a0, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })); r.rotation.x = -Math.PI / 2; r.position.y = 0.09; g.add(r);
-  const b = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 14, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xffe9a0, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false })); b.position.y = 7; g.add(b);
+  const b = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 1.3, 24, 1, true), new THREE.MeshBasicMaterial({ map: beamTex(), color: 0xffe9a0, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false })); b.position.y = 0.7; g.add(b);
   r.layers.set(1); b.layers.set(1); // repères de jeu : masqués pendant les plans filmés et les photos
   g.userData.box = m; return g;
 }

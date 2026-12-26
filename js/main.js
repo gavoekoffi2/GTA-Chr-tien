@@ -24,6 +24,7 @@ import { BigMap } from './bigmap.js';
 import './epic.js';
 import { updateBubbles, clearBubbles } from './bubble.js';
 import { Lighting } from './lighting.js';
+import { installShading } from './shading.js';
 import { fx, weather } from './fx.js';
 import { pulse } from './pulse.js';
 import { WALK_MISSIONS, CITY_MISSIONS, VERSES, GRADES, SCROLLS, GREETINGS } from './content.js';
@@ -67,9 +68,10 @@ window.G = G; window.S = S;
 
 // ---------- Rendu ----------
 const canvas = $('game');
+installShading(params.get('q') || (S.settings.quality !== 'auto' ? S.settings.quality : matchMedia('(pointer: coarse)').matches ? 'medium' : 'high')); // avant la première matière compilée
 let Q = 'high';
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.CustomToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
 G.renderer = renderer;
 const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.25, 1200);
 const light = G.sky = new Lighting(G, renderer, camera); light.onNight = setVehicleNight; fx.init(renderer, G.scene, camera); G.cam = camera; G.weather = weather; G.fx = fx;

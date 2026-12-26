@@ -27,15 +27,15 @@ export function makeIcon(emoji, color = '#f5c542') {
   const k = emoji + color;
   if (!iconCache[k]) {
     const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d');
-    g.fillStyle = 'rgba(0,0,0,0.35)'; g.beginPath(); g.arc(66, 68, 56, 0, 7); g.fill();
-    g.fillStyle = color; g.beginPath(); g.arc(64, 64, 56, 0, 7); g.fill(); g.lineWidth = 7; g.strokeStyle = '#fff'; g.stroke();
-    g.font = '64px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText(emoji, 64, 70);
+    g.fillStyle = 'rgba(10,14,20,0.78)'; g.beginPath(); g.arc(64, 64, 54, 0, 7); g.fill(); g.lineWidth = 6; g.strokeStyle = color; g.beginPath(); g.arc(64, 64, 54, 0, 7); g.stroke();
+    g.font = '56px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText(emoji, 64, 69);
     const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; iconCache[k] = tx;
   }
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: iconCache[k], depthTest: false, fog: false, transparent: true }));
-  s.renderOrder = 10; s.scale.setScalar(2.4); s.layers.set(1); return s;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: iconCache[k], fog: false, transparent: true, depthWrite: false, toneMapped: false }));
+  s.renderOrder = 10; s.scale.setScalar(1); s.layers.set(1); return s;
 }
-export function scaleIcon(sprite, cam, base = 2.4) { const d = sprite.getWorldPosition(_v).distanceTo(cam.position); sprite.scale.setScalar(Math.max(base, Math.min(14, d * 0.045))); }
+// taille constante à l'écran, et l'icône s'efface doucement avec la distance : la ville reste belle à regarder
+export function scaleIcon(sprite, cam) { const d = sprite.getWorldPosition(_v).distanceTo(cam.position); sprite.scale.setScalar(Math.max(0.8, Math.min(2.6, d * 0.034))); sprite.material.opacity = 1 - THREE.MathUtils.smoothstep(d, 55, 110); sprite.position.y = Math.min(sprite.position.y, 3.4); }
 const _v = new THREE.Vector3();
 
 // ---------- bannière façon « mission réussie » ----------

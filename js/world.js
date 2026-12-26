@@ -386,7 +386,7 @@ export class World {
         if (low || kind === 3) this.ring(this.bk('flat:#6d5a48', cx, cz), outset(p, 0.42), h - 0.17, h + 0.02, 0.05); else if (this.q !== 'low') { const pc = style === 'glass' ? '#59646c' : style === 'block' ? '#a49d93' : color, rk = this.bk('plaster:' + pc, cx, cz); this.ring(rk, outset(p, 0.16), h - 0.12, h + 0.1, 0.16); this.ring(rk, p, h + 0.1, h + (lv >= 7 ? 1.1 : 0.7), 0.16, true); if (!cfg.style && lv < 6 && rng() < 0.3) for (let i = 0; i < n; i++) this.inst.rebar.push([p[i * 2] + (cx - p[i * 2]) * 0.03, h + 0.6, p[i * 2 + 1] + (cz - p[i * 2 + 1]) * 0.03]); }
         if (!low && lv < 9 && ar > 60 && rng() < 0.5) this.inst.tank.push([cx, h, cz]);
       }
-      this.addPoly(p); this.bInfo.push({ cx, cz, h, ar, kind });
+      this.addPoly(p); this.bInfo.push({ cx, cz, h, ar, kind, p });
     }
   }
 

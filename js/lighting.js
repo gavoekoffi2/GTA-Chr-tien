@@ -1,57 +1,70 @@
-// Lumière du jeu : course du soleil, lune, nuages, brume, éclairage public et phares, reflets du ciel.
+// Lumière du jeu : course du soleil et de la lune, ciel, ambiance, exposition, brume, éclairage public et phares.
 import * as THREE from 'three';
-import { Sky } from 'three/addons/objects/Sky.js';
 import { U } from './surface.js';
 import { weather } from './fx.js';
+import { Atmos, K } from './atmos.js';
+import { CityLight } from './citylight.js';
+import { Z } from './shading.js';
 
-const mix = THREE.MathUtils.lerp, ss = THREE.MathUtils.smoothstep, C = (r, g, b) => new THREE.Color(r, g, b);
-const DAY_FOG = C(0.4, 0.54, 0.72), DUSK_FOG = C(0.78, 0.42, 0.24), DUSK_BACK = C(0.3, 0.29, 0.42), NIGHT_FOG = C(0.022, 0.03, 0.055), DUST = C(0.62, 0.47, 0.31), RAIN = C(0.33, 0.37, 0.42), WHITE = C(1, 1, 1);
-function nightSky(sky) { // lueur nocturne : le ciel n'est jamais noir au-dessus d'une ville
-  const m = sky.material; m.uniforms.zN = { value: 0 }; m.uniforms.zD = { value: 0 }; m.uniforms.zF = { value: 0 }; m.uniforms.zC = { value: 0 }; m.uniforms.zK = { value: 1 }; m.fragmentShader = m.fragmentShader.replace('uniform float time;', 'uniform float time,zN,zD,zF,zC,zK;').replace('gl_FragColor = vec4( texColor, 1.0 );', `{ float e=pow(1.-clamp(direction.y,0.,1.),3.); vec3 nt=mix(vec3(.0035,.0065,.018),vec3(.028,.032,.05)+vec3(.03,.016,.004)*e,e); texColor=max(texColor,vec3(0.))*mix(1.,.25,zN)+nt*zN*(1.+zF*9.); texColor=mix(texColor,vec3(.62,.47,.31)*mix(1.,.05,zN),zD*(.35+.6*e)); float zl=dot(texColor,vec3(.3,.5,.2)); texColor=mix(vec3(zl),texColor,1.12)*.5; texColor=max(texColor,vec3(0.))/(1.+max(zl-1.2,0.)*.16); texColor.g=min(texColor.g,(texColor.r+texColor.b)*.53); float gl=clamp(dot(texColor,vec3(.35,.45,.2)),0.,1.6); texColor=mix(texColor,vec3(.33,.37,.42)*(.5+.55*e)*(.62+.6*gl)*zK*(1.+zF*2.5),zC*.93); } gl_FragColor = vec4( texColor, 1.0 );`);
-  m.uniforms.cloudScale.value = 0.00016; m.uniforms.cloudSpeed.value = 0.000012; m.uniforms.cloudElevation.value = 0.55; return sky;
-}
+const mix = THREE.MathUtils.lerp, ss = THREE.MathUtils.smoothstep, clamp = THREE.MathUtils.clamp, col = () => new THREE.Color();
+// éclairement du ciel clair selon la hauteur du soleil (radians), mesuré sur le ciel calculé
+const ESKY = [[-0.3, 0, 0, 0.0001], [-0.12, 0.0002, 0.0002, 0.0005], [-0.05, 0.0018, 0.0012, 0.0023], [0.03, 0.0136, 0.0139, 0.0193], [0.1, 0.02, 0.0275, 0.0436], [0.3, 0.0279, 0.0472, 0.089], [0.6, 0.0338, 0.0607, 0.1216], [1.0, 0.0383, 0.0708, 0.1455], [1.6, 0.04, 0.075, 0.153]];
+function skyE(el, out) { let i = 0; while (i < ESKY.length - 2 && el > ESKY[i + 1][0]) i++; const a = ESKY[i], b = ESKY[i + 1], t = clamp((el - a[0]) / (b[0] - a[0]), 0, 1); return out.setRGB(mix(a[1], b[1], t), mix(a[2], b[2], t), mix(a[3], b[3], t)); }
+const lum = c => c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722;
+export const MOON = new THREE.Vector3(-0.52, 0.72, 0.46).normalize();
 
 export class Lighting {
   constructor(G, renderer, camera) {
-    this.G = G; this.r = renderer; this.cam = camera; const sc = G.scene;
-    this.sky = nightSky(new Sky()); this.sky.scale.setScalar(6000); sc.add(this.sky);
-    const sun = this.sun = new THREE.DirectionalLight(0xffffff, 3); sc.add(sun, sun.target); this.hemi = new THREE.HemisphereLight(0xffffff, 0x8a7458, 0.6); sc.add(this.hemi);
-    sc.fog = new THREE.Fog(0xc9d8e6, 120, 700); this.pmrem = new THREE.PMREMGenerator(renderer); this.sc2 = new THREE.Scene(); this.sky2 = nightSky(new Sky()); this.sky2.scale.setScalar(1000); this.sky2.material.uniforms.showSunDisc.value = 0; this.sc2.add(this.sky2);
-    this.gnd = new THREE.Mesh(new THREE.CircleGeometry(900, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x5a4030 })); this.gnd.position.y = -6; this.sc2.add(this.gnd); // le sol se reflète aussi
-    this.env = null; this.envT = 99; this.dir = new THREE.Vector3(); this.sd = new THREE.Vector3(); this.lamps = []; this.lampT = 0; this.head = null; this.fogC = C(1, 1, 1); this.v = new THREE.Vector3();
+    this.G = G; G.Z = Z; this.r = renderer; this.cam = camera; const sc = G.scene;
+    const sun = this.sun = new THREE.DirectionalLight(0xffffff, 3); sc.add(sun, sun.target); sc.fog = new THREE.Fog(0xc9d8e6, 120, 700); // la brume elle-même est calculée dans shading.js
+    this.pmrem = new THREE.PMREMGenerator(renderer); this.sc2 = new THREE.Scene(); this.gnd = new THREE.Mesh(new THREE.CircleGeometry(900, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x5a4030, toneMapped: false })); this.gnd.position.y = -6; this.sc2.add(this.gnd);
+    this.env = null; this.envT = 99; this.dir = new THREE.Vector3(0, 1, 0); this.sd = new THREE.Vector3(0, 1, 0); this.head = null; this.v = new THREE.Vector3(0, 0, 1); this.c = { sun: col(), high: col(), sky: col(), tot: col() }; this.atm = null; this.city = null;
   }
   quality(Q) {
     const s = this.sun, high = Q === 'high'; this.Q = Q; this.r.shadowMap.enabled = Q !== 'low'; this.r.shadowMap.type = THREE.PCFShadowMap; s.castShadow = Q !== 'low';
     const ms = high ? 4096 : 1024; if (s.shadow.mapSize.x !== ms) { s.shadow.mapSize.set(ms, ms); if (s.shadow.map) { s.shadow.map.dispose(); s.shadow.map = null; } }
-    const c = s.shadow.camera, r = this.R = high ? 78 : 40; c.left = c.bottom = -r; c.right = c.top = r; c.near = 1; c.far = 420; c.updateProjectionMatrix(); s.shadow.bias = -0.0003; s.shadow.normalBias = high ? 0.03 : 0.06; s.shadow.radius = high ? 1.6 : 1;
-    const far = this.far = high ? 900 : Q === 'medium' ? 520 : 360; this.cam.far = far + 60; this.cam.updateProjectionMatrix();
-    const n = high ? 6 : 0; while (this.lamps.length < n) { const l = new THREE.PointLight(0xffb568, 0, 30, 1.7); this.G.scene.add(l); this.lamps.push(l); } while (this.lamps.length > n) this.G.scene.remove(this.lamps.pop());
+    const c = s.shadow.camera, r = this.R = high ? 72 : 30; c.left = c.bottom = -r; c.right = c.top = r; c.near = 1; c.far = 420; c.updateProjectionMatrix(); s.shadow.bias = -0.0003; s.shadow.normalBias = high ? 0.03 : 0.05; s.shadow.radius = high ? 1.7 : 1.1;
+    const far = this.far = high ? 900 : Q === 'medium' ? 560 : 380; this.cam.far = far + 60; this.cam.updateProjectionMatrix();
+    if (!this.atm) { this.atm = new Atmos(this.r, Q); this.G.scene.add(this.atm.mesh); this.sc2.add(this.atm.env); } else this.atm.tier(Q); Z.zRef.value = high ? 1 : 0;
     if (high && !this.head) { const h = this.head = new THREE.SpotLight(0xfff1d6, 0, 60, 0.52, 0.65, 1.3); this.G.scene.add(h, h.target); } else if (!high && this.head) { this.G.scene.remove(this.head, this.head.target); this.head = null; }
+    if (this.city && this.city.q !== Q) { this.city.dispose(); this.city = null; }
   }
   update(dt, force) {
-    const G = this.G, W = weather; G.tod = (G.tod + dt / 780) % 1;
-    const sv = Math.sin((G.tod - 0.25) * Math.PI * 2) * 0.9 + 0.6, el = Math.max(-0.25, Math.min(1.2, sv * 0.85)), az = 0.6 + G.tod * 2.2;
-    const day = ss(sv, -0.04, 0.4), night = 1 - ss(sv, -0.14, 0.1), dusk = Math.max(0, 1 - Math.abs(sv - 0.08) / 0.34), cl = W.cloud, cov = ss(cl, 0.45, 1), veil = (1 - cov * 0.86) * (1 - W.dust * 0.55);
-    const S0 = this.sd.setFromSphericalCoords(1, Math.PI / 2 - el, az); const direct = ss(el, -0.02, 0.22) * veil, moon = night * (1 - cov * 0.7);
-    const useSun = direct > 0.025 || night < 0.5; if (useSun) this.dir.setFromSphericalCoords(1, Math.PI / 2 - Math.max(0.09, el), az); else this.dir.set(-0.52, 0.72, 0.46).normalize();
-    const low = 1 - ss(el, 0.02, 0.55), sun = this.sun; if (useSun) { sun.color.setRGB(1, mix(0.92, 0.5, low), mix(0.8, 0.2, low)); sun.intensity = direct * mix(5.0, 4.6, low); } else { sun.color.setRGB(0.62, 0.74, 1); sun.intensity = 0.62 * moon * ss(night, 0.5, 1); }
-    // lumière du ciel (bleue), rebond du sol (terre rouge)
-    const h = this.hemi; h.color.setRGB(mix(mix(0.6, 1, dusk * 0.7), 0.36, night), mix(mix(0.78, 0.72, dusk), 0.47, night), mix(mix(1, 0.72, dusk), 0.85, night)); h.groundColor.setRGB(mix(0.42, 0.13, night), mix(0.29, 0.12, night), mix(0.19, 0.16, night)); h.intensity = (0.3 + day * 0.42 + dusk * 0.6 + night * 0.75) * (1 + cov * 0.25 * day);
-    const u = this.sky.material.uniforms; u.sunPosition.value.copy(S0); u.turbidity.value = mix(3.2, 9, W.dust) + dusk * 2.5; u.rayleigh.value = mix(1.25, 2.6, dusk); u.mieCoefficient.value = 0.005 + W.dust * 0.02; u.mieDirectionalG.value = 0.82; u.cloudCoverage.value = mix(0.26, 0.92, cl); u.cloudDensity.value = mix(0.35, 0.85, cl); u.time.value += dt; u.zN.value = night; u.zD.value = W.dust; u.zF.value = W.flash * 0.6; u.zC.value = cov * (1 - night); u.zK.value = mix(0.16, 1, Math.max(day, dusk * 0.6 * ss(sv, -0.05, 0.2)));
-    this.r.toneMappingExposure = (0.7 + dusk * 0.3 + night * 0.55) * (1 + cov * 0.16 * day) ;
-    // brume : couleur de l'horizon dans la direction du regard (chaude face au soleil, bleutée à l'opposé)
-    this.cam.getWorldDirection(this.v); this.v.y = 0; this.v.normalize(); const f = Math.max(0, this.v.dot(this.v.clone().set(S0.x, 0, S0.z).normalize())), fc = this.fogC;
-    fc.copy(DAY_FOG).lerp(WHITE, Math.pow(f, 4) * 0.12); fc.lerp(DUSK_BACK.clone().lerp(DUSK_FOG, f), dusk * 0.85); fc.lerp(RAIN, cov * 0.8); fc.lerp(DUST, W.dust * 0.8); fc.multiplyScalar(mix(0.16, 1, Math.max(day, dusk * 0.6 * ss(sv, -0.05, 0.2)))); fc.lerp(NIGHT_FOG, night); if (W.flash > 0.02) fc.lerp(WHITE, W.flash * 0.3 * (0.2 + day)); G.scene.fog.color.copy(fc);
-    const vis = (1 - W.rain * 0.42) * (1 - W.dust * 0.62), fg = G.scene.fog; fg.far = this.far * vis; fg.near = this.far * mix(0.22, 0.03, Math.max(W.dust, W.rain));
+    const G = this.G, W = weather, A = this.atm, c = this.c; G.tod = (G.tod + dt / 780) % 1;
+    const sv = Math.sin((G.tod - 0.25) * Math.PI * 2) * 0.9 + 0.6, el = clamp(sv * 0.85, -0.25, 1.2), az = 0.6 + G.tod * 2.2;
+    const day = ss(sv, -0.04, 0.4), night = 1 - ss(sv, -0.14, 0.1), dusk = Math.max(0, 1 - Math.abs(sv - 0.08) / 0.34), cl = W.cloud, cov = ss(cl, 0.45, 1), S0 = this.sd.setFromSphericalCoords(1, Math.PI / 2 - el, az), moonK = ss(night, 0.55, 1) * (1 - cov * 0.8);
+    // brume du matin au ras du sol, humidité de la côte, poussière de l'harmattan
+    const dawn = G.tod < 0.5 ? ss(sv, -0.3, 0.05) * (1 - ss(sv, 0.3, 0.85)) : 0; A.U.uMie.value = Math.round((2 + dawn * 1.2 + cov * 2.5) * 4) / 4; A.U.uDust.value = Math.round(W.dust * 20) / 20;
+    A.sunColor(el, c.sun); const through = (1 - cov * 0.965) * (1 - 0.12 * ss(cl, 0.2, 0.6)), useSun = lum(c.sun) * through > 0.004 && el > -0.02;
+    if (useSun) this.dir.setFromSphericalCoords(1, Math.PI / 2 - Math.max(0.09, el), az); else this.dir.copy(MOON);
+    const sun = this.sun; if (useSun) { sun.color.copy(c.sun).multiplyScalar(1 / Math.max(c.sun.r, 1e-3)); sun.intensity = c.sun.r * K * through; } else { sun.color.setRGB(0.62, 0.76, 1); sun.intensity = 0.62 * moonK; }
+    // éclairement du ciel : bleu par temps clair, gris sous les nuages, ocre sous la poussière
+    const E = skyE(el, c.sky).multiplyScalar(K), g = ss(el, -0.08, 0.7) * K; E.r = mix(E.r * (1 + cl * 0.5), 0.1 * g, cov) + W.dust * 0.1 * g; E.g = mix(E.g * (1 + cl * 0.35), 0.106 * g, cov) + W.dust * 0.08 * g; E.b = mix(E.b * (1 + cl * 0.2), 0.115 * g, cov) + W.dust * 0.045 * g;
+    const sinE = Math.max(0, useSun ? this.dir.y : 0), T = c.tot.copy(sun.color).multiplyScalar(sun.intensity * sinE).add(E), Ev = lum(c.high.copy(sun.color).multiplyScalar(sun.intensity * (useSun ? Math.max(sinE, 0.62 * Math.sqrt(1 - sinE * sinE)) : 0)).add(E)), Et = lum(T) * 0.45 + Ev * 0.55 + 0.004; this.E = Et;
+    // rebond du sol (terre rouge) et des façades
+    const B = Z.zBnc.value.copy(sun.color).multiplyScalar(sun.intensity * (useSun ? sinE : MOON.y * 0.5)); B.r *= 0.34; B.g *= 0.225; B.b *= 0.145; const F = Z.zFac.value, cE = Math.sqrt(1 - this.dir.y * this.dir.y), sI = useSun ? sun.intensity * 0.14 * cE : 0;
+    F.r = 0.44 * (E.r * 0.5 + sun.color.r * sI + B.r * 0.4); F.g = 0.4 * (E.g * 0.5 + sun.color.g * sI + B.g * 0.4); F.b = 0.34 * (E.b * 0.5 + sun.color.b * sI + B.b * 0.4); F.r += 0.022 * night; F.g += 0.02 * night; F.b += 0.022 * night;
+    // ciel et nuages
+    const m = A.m, k0 = clamp((cl - 0.12) / 0.88, 0, 1), storm = W.kind === 'storm' ? W.rain : 0; A.S.value.copy(S0); m.uNight.value = night; m.uCl.value.set(mix(0.37, 1, Math.pow(k0, 0.8)), mix(1, 1.7, cov), mix(1.05, 0.7, cov), mix(2.5, 3.5, cov) + storm * 1.6); m.uCi.value = (0.42 * (1 - cov) + dusk * 0.15) * (1 - W.dust); m.uHz.value = 0.04 + cov * 0.05 + W.dust * 0.3; m.uGlow.value = 1 + cov; m.uW.value.x += dt * 0.011 * (1 + W.rain * 2); m.uW.value.z += dt * 0.005; if (dt > 0) m.uW.value.y += dt * 0.0006; m.uFl.value = 0;
+    if (el > -0.1 && night < 0.9) { m.uL.value.copy(S0); if (S0.y < 0.03) { m.uL.value.y = 0.03; m.uL.value.normalize(); } m.uLC.value.copy(A.sunColor(Math.min(el + 0.035, 1.5), c.high)).multiplyScalar(K); } else { m.uL.value.copy(MOON); m.uLC.value.setRGB(0.05, 0.062, 0.088).multiplyScalar(ss(night, 0.85, 1)); }
+    m.uAT.value.copy(E).multiplyScalar(0.34); m.uAT.value.r += 0.004 * night; m.uAT.value.g += 0.006 * night; m.uAT.value.b += 0.012 * night; m.uAB.value.copy(T).multiplyScalar(0.062); m.uAB.value.r += 0.021 * night; m.uAB.value.g += 0.0145 * night; m.uAB.value.b += 0.0085 * night;
+    A.u.uSC.value.copy(c.sun).multiplyScalar(K); A.u.uM.value.copy(MOON); A.u.uFl.value = W.flash * (0.5 + night); const fresh = A.update(dt, force);
+    // exposition : l'œil s'adapte
+    const ex = mix(clamp(1.7 * Math.pow(4.6 / Et, 0.5), 1.4, 4.2), 2.5, ss(night, 0.6, 1)); this.r.toneMappingExposure = ex; this.ex = ex; Z.zTint.value.set(1 + dusk * 0.03, 1, 1 - dusk * 0.03);
+    this.cam.getWorldDirection(this.v); this.v.y = 0; this.v.normalize();
+    const vis = (1 - W.rain * 0.35) * (1 - W.dust * 0.45); Z.zAir.value.set(0.00036 + dawn * 0.0011 + W.rain * 0.0022 + W.dust * 0.0036 + night * 0.0002, mix(0.0045, 0.02, dawn), this.far * vis, 0);
     G.night = night; G.day = day; if (G.world) G.world.setNight(night); if (this.onNight) this.onNight(night); U.sun.value.copy(this.dir); U.sunC.value.copy(sun.color).multiplyScalar(sun.intensity * 0.16); U.wet.value = W.wet; U.rain.value = W.rain; U.time.value = (U.time.value + dt) % 3600; U.wind.value = 0.7 + W.rain * 2.2 + W.dust * 1.2 + (W.kind === 'storm' ? 1.4 * W.rain : 0);
-    this.envT += dt; if (force || this.envT > (this.Q === 'low' ? 60 : 14)) { this.envT = 0; const a = this.sky2.material.uniforms; for (const k in u) { if (k === 'showSunDisc') continue; if (a[k].value && a[k].value.copy) a[k].value.copy(u[k].value); else a[k].value = u[k].value; } this.gnd.material.color.setRGB(0.17, 0.115, 0.075).multiplyScalar(mix(0.05, 1, day)); const rt = this.pmrem.fromScene(this.sc2, 0, 1, 2000); if (this.env) this.env.dispose(); this.env = rt; G.scene.environment = rt.texture; }
-    G.scene.environmentIntensity = mix(0.5, 1.7, night);
-    { const c = G.cinema, dl = c && c.dlg && !c.dlg.veh ? 1 : c && c.prT != null ? 0.8 : c && c.photo ? 0.5 : 0, k = force ? 1 : Math.min(1, dt * 4); U.key.value += (mix(mix(0.07, 0.045, night), mix(0.34, 0.3, night), dl) - U.key.value) * k; U.rim.value += (mix(mix(0.07, 0.05, night), 0.16, dl) - U.rim.value) * k; } // lumière de plateau sur les visages
-    this.lampT -= dt; if (G.world && G.player && this.lamps.length) { const p = this.cam.position; if (this.lampT <= 0 || force) { this.lampT = 0.35; const l = night > 0.02 ? G.world.lampsNear(p.x + this.v.x * 14, p.z + this.v.z * 14, this.lamps.length + 1) : []; this.max = l.length > this.lamps.length ? Math.sqrt(l[l.length - 1][0]) : 70; const used = new Set(), free = []; for (const L of this.lamps) { const m = l.findIndex((q, i) => i < this.lamps.length && !used.has(i) && Math.abs(q[1] - L.position.x) < 0.1 && Math.abs(q[2] - L.position.z) < 0.1); if (m >= 0) { used.add(m); L.userData.d = Math.sqrt(l[m][0]); } else free.push(L); } l.slice(0, this.lamps.length).forEach((q, i) => { if (used.has(i)) return; const L = free.pop(); if (L) { L.position.set(q[1], 6.6, q[2]); L.userData.d = Math.sqrt(q[0]); L.intensity = 0; } }); for (const L of free) L.userData.d = 1e3; } for (const L of this.lamps) { const t = night * 150 * (1 - ss(L.userData.d || 0, this.max * 0.72, this.max)); L.intensity += (t - L.intensity) * Math.min(1, force ? 1 : dt * 3); } }
-    if (this.head && G.player) { const v = G.player.vehicle, H = this.head; H.intensity = v && night > 0.05 ? night * (v.isMoto ? 90 : 150) : 0; if (H.intensity) { const y = v.mesh.rotation.y, s = Math.sin(y), c = Math.cos(y), f0 = v.isMoto ? 0.8 : 2.1; H.position.set(v.pos.x + s * f0, 0.95, v.pos.z + c * f0); H.target.position.set(v.pos.x + s * 18, -0.4, v.pos.z + c * 18); } }
+    // carte de lumière de la ville
+    if (G.world && (!this.city || this.city.w !== G.world)) { if (this.city) this.city.dispose(); this.city = new CityLight(this.r, G.world, this.Q); this.city.q = this.Q; this.city.use(); this.city.update(this.dir, true); }
+    if (this.city) this.city.update(this.dir, force); Z.zGeo.value.z = night * 2.6;
+    // reflets et ambiance : le ciel devient une source de lumière
+    this.envT += dt; if (force || (fresh && this.envT > (this.Q === 'high' ? 4 : this.Q === 'medium' ? 10 : 40))) { this.envT = 0; const q = this.gnd.material.color.copy(E); q.r = q.r * 0.095 + 0.004 * night; q.g = q.g * 0.07 + 0.004 * night; q.b = q.b * 0.05 + 0.004 * night; const rt = this.pmrem.fromScene(this.sc2, 0, 1, 2000); if (this.env) this.env.dispose(); this.env = rt; G.scene.environment = rt.texture; }
+    G.scene.environmentIntensity = 1;
+    { const C = G.cinema, dl = C && C.dlg && !C.dlg.veh ? 1 : C && C.prT != null ? 0.8 : C && C.photo ? 0.5 : 0, k = force ? 1 : Math.min(1, dt * 4), n = 1 / ex; U.key.value += (mix(mix(0.05, 0.035, night), mix(0.26, 0.24, night), dl) * n - U.key.value) * k; U.rim.value += (mix(mix(0.05, 0.05, night), 0.15, dl) * n - U.rim.value) * k; } // lumière de plateau sur les visages
+    if (this.head && G.player) { const v = G.player.vehicle, H = this.head; H.intensity = v && night > 0.05 ? night * (v.isMoto ? 60 : 110) : 0; if (H.intensity) { const y = v.mesh.rotation.y, s = Math.sin(y), co = Math.cos(y), f0 = v.isMoto ? 0.8 : 2.1; H.position.set(v.pos.x + s * f0, 0.95, v.pos.z + co * f0); H.target.position.set(v.pos.x + s * 18, -0.4, v.pos.z + co * 18); } }
   }
-  follow(p) { // la zone d'ombre suit le joueur, calée sur la grille de la carte d'ombre pour éviter le scintillement
+  follow(p) { // la zone d'ombre fine suit le joueur, calée sur la grille de la carte d'ombre pour éviter le scintillement
     if (this.Q === 'medium') { this.r.shadowMap.autoUpdate = false; this.r.shadowMap.needsUpdate = (this.fr = (this.fr || 0) + 1) % 2 === 0 || !!this.G.hold; } else this.r.shadowMap.autoUpdate = true; // téléphones : ombres une image sur deux
-    const s = this.sun, k = this.R * 2 / s.shadow.mapSize.x * 8, x = Math.round((p.x + this.v.x * this.R * 0.45) / k) * k, z = Math.round((p.z + this.v.z * this.R * 0.45) / k) * k; s.target.position.set(x, 0, z); s.position.copy(this.dir).multiplyScalar(190).add(s.target.position); this.sky.position.copy(this.cam.position); U.sunV.value.copy(this.dir).transformDirection(this.cam.matrixWorldInverse);
+    const s = this.sun, k = this.R * 2 / s.shadow.mapSize.x * 8, x = Math.round((p.x + this.v.x * this.R * 0.45) / k) * k, z = Math.round((p.z + this.v.z * this.R * 0.45) / k) * k; s.target.position.set(x, 0, z); s.position.copy(this.dir).multiplyScalar(190).add(s.target.position); U.sunV.value.copy(this.dir).transformDirection(this.cam.matrixWorldInverse);
   }
 }

@@ -1,5 +1,6 @@
 // Animaux de la ville : chèvres, poules et coq, chiens, moutons, margouillats, aigrettes. Modèles : Microsoft Rocketbox (MIT), marche et gestes calculés ici.
 import * as THREE from 'three';
+import { bind } from './shading.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { S, L, save } from './state.js';
@@ -75,7 +76,7 @@ export class Fauna {
   }
   birds() { // aigrettes en vol au-dessus de la ville
     const g = new THREE.BufferGeometry(), v = [0, 0, 0.45, -0.07, 0, 0, 0.07, 0, 0, 0, 0, -0.38, 0, 0, 0.18, -0.95, 0, -0.08, 0, 0, -0.16, 0, 0, 0.18, 0, 0, -0.16, 0.95, 0, -0.08]; g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex([0, 1, 2, 1, 3, 2, 4, 5, 6, 7, 8, 9]); g.computeVertexNormals();
-    const m = this.birdMat = new THREE.MeshBasicMaterial({ color: 0xf4f4ef, side: THREE.DoubleSide }); this.bt = { value: 0 }; m.onBeforeCompile = s => { s.uniforms.uT = this.bt; s.vertexShader = 'uniform float uT;\n' + s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position; transformed.y += abs(position.x)*(0.55*sin(uT*7.0+float(gl_InstanceID)*0.7)+0.12);'); };
+    const m = this.birdMat = new THREE.MeshBasicMaterial({ color: 0xf4f4ef, side: THREE.DoubleSide }); this.bt = { value: 0 }; m.onBeforeCompile = s => { bind(s); s.uniforms.uT = this.bt; s.vertexShader = 'uniform float uT;\n' + s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position; transformed.y += abs(position.x)*(0.55*sin(uT*7.0+float(gl_InstanceID)*0.7)+0.12);'); };
     this.fl = new THREE.InstancedMesh(g, m, 11); this.fl.frustumCulled = false; this.group.add(this.fl); this.fp = { x: 0, z: 0, a: Math.random() * 6.28, y: 42, t: 999 };
   }
   sound(a, far = 0) { const f = a.def.freq; if (!f) return; const d = a.g.position.distanceTo(this.G.player.pos), v = 0.05 / (1 + d * 0.12) + far; if (a.def.id === 'dog') { audio.beep(f, 0, 0.09, v * 1.6, 'sawtooth'); audio.beep(f * 0.8, 0.16, 0.1, v * 1.4, 'sawtooth'); } else if (a.def.id === 'rooster') { [[1, 0, 0.12], [1.3, 0.13, 0.14], [1.55, 0.3, 0.42], [1.1, 0.7, 0.3]].forEach(([k, t, l]) => audio.beep(f * k, t, l, v, 'sawtooth')); } else if (a.def.id === 'hen') { for (let i = 0; i < 3; i++) audio.beep(f * (1 + i * 0.05), i * 0.13, 0.06, v * 0.7, 'square'); } else { for (let i = 0; i < 6; i++) audio.beep(f * (i % 2 ? 1.06 : 1), i * 0.07, 0.09, v * 0.7, 'sawtooth'); } }

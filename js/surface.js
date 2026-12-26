@@ -1,12 +1,13 @@
 // Matières réalistes : textures photo-scannées (Poly Haven, CC0) et shaders GLSL — sols sans répétition, flaques, salissures, fenêtres en creux.
 import * as THREE from 'three';
+import { bind } from './shading.js';
 
 // valeurs partagées par tous les shaders du monde
 export const U = { wet: { value: 0 }, rain: { value: 0 }, time: { value: 0 }, wind: { value: 1 }, sun: { value: new THREE.Vector3(0.4, 0.8, 0.3) }, sunV: { value: new THREE.Vector3(0, 0, 1) }, sunC: { value: new THREE.Color(1, 1, 1) }, key: { value: 0.07 }, rim: { value: 0.06 } };
 
 // Éclairage des personnages, comme sur un plateau de tournage : une lumière principale douce (de côté, un peu haute) et un liseré, pour que les visages à la peau noire restent lisibles à l'ombre.
 export function filmLight(m) {
-  m.onBeforeCompile = sh => { sh.uniforms.zKey = U.key; sh.uniforms.zRim = U.rim; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float zKey,zRim;').replace('#include <opaque_fragment>', `{ vec3 zv=normalize(vViewPosition); float zw=clamp(dot(normal,normalize(vec3(.62,.5,.7)))*.62+.38,0.,1.), zr=pow(1.-clamp(dot(normal,zv),0.,1.),3.5)*clamp(normal.y*.6+.5,0.,1.); vec3 zh=normalize(zv+normalize(vec3(.62,.5,.7))); outgoingLight+=diffuseColor.rgb*vec3(1.,.94,.86)*zw*zw*zKey*2.2+vec3(1.,.93,.84)*pow(clamp(dot(normal,zh),0.,1.),26.)*zKey*.1+vec3(.8,.88,1.)*zr*zRim; }\n#include <opaque_fragment>`); };
+  m.onBeforeCompile = sh => { bind(sh); sh.uniforms.zKey = U.key; sh.uniforms.zRim = U.rim; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float zKey,zRim;').replace('#include <opaque_fragment>', `{ vec3 zv=normalize(vViewPosition); float zw=clamp(dot(normal,normalize(vec3(.62,.5,.7)))*.62+.38,0.,1.), zr=pow(1.-clamp(dot(normal,zv),0.,1.),3.5)*clamp(normal.y*.6+.5,0.,1.); vec3 zh=normalize(zv+normalize(vec3(.62,.5,.7))); outgoingLight+=diffuseColor.rgb*vec3(1.,.94,.86)*zw*zw*zKey*2.2+vec3(1.,.93,.84)*pow(clamp(dot(normal,zh),0.,1.),26.)*zKey*.1+vec3(.8,.88,1.)*zr*zRim; }\n#include <opaque_fragment>`); };
   m.customProgramCacheKey = () => 'film'; return m;
 }
 
@@ -30,7 +31,7 @@ const VPOS = `#include <project_vertex>
 #endif
  vWP=(modelMatrix*zp).xyz; vWN=normalize(mat3(modelMatrix)*znn); }`;
 function hook(mat, key, uniforms, edit) {
-  mat.onBeforeCompile = sh => { Object.assign(sh.uniforms, uniforms); sh.vertexShader = sh.vertexShader.replace('#include <common>', VPAR).replace('#include <project_vertex>', VPOS); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying highp vec3 vWP; varying vec3 vWN;\n' + NOISE); edit(sh); };
+  mat.onBeforeCompile = sh => { bind(sh); Object.assign(sh.uniforms, uniforms); sh.vertexShader = sh.vertexShader.replace('#include <common>', VPAR).replace('#include <project_vertex>', VPOS); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying highp vec3 vWP; varying vec3 vWN;\n' + NOISE); edit(sh); };
   mat.customProgramCacheKey = () => key; return mat;
 }
 const RIPPLE = `vec2 zrip(vec2 p,float t){ vec2 g=floor(p),f=fract(p)-.5; float h=zh(g); vec2 o=vec2(zh(g+7.),zh(g+13.))*.5-.25; float k=fract(t*1.3+h); vec2 d=f-o; float r=length(d); float w=sin((r-k*.5)*42.)*smoothstep(.09,.0,abs(r-k*.5))*(1.-k); return d/max(r,.02)*w; }`;
@@ -109,7 +110,7 @@ const WIND = amp => `
   float zt=zTime*1.25+zo.x*.13+zo.z*.17, zh2=max(position.y-${amp.y0.toFixed(1)},0.); vec2 zd=vec2(sin(zt)+.5*sin(zt*2.3+1.),cos(zt*.9+.6)*.7);
   transformed.xz+=zd*zh2*${amp.a.toFixed(4)}*zWind; ${amp.f ? `transformed+=vec3(sin(zTime*4.1+position.x*3.+zo.x),sin(zTime*3.3+position.z*2.7),cos(zTime*3.7+position.y*3.1))*${amp.f.toFixed(4)}*zWind*uv.${amp.uv || 'y'};` : ''} }`;
 export function foliage(mat, amp) {
-  mat.onBeforeCompile = sh => { Object.assign(sh.uniforms, { zTime: U.time, zWind: U.wind, zSunV: U.sunV, zSunC: U.sunC }); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float zTime,zWind;').replace('#include <begin_vertex>', '#include <begin_vertex>' + WIND(amp));
+  mat.onBeforeCompile = sh => { bind(sh); Object.assign(sh.uniforms, { zTime: U.time, zWind: U.wind, zSunV: U.sunV, zSunC: U.sunC }); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float zTime,zWind;').replace('#include <begin_vertex>', '#include <begin_vertex>' + WIND(amp));
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 zSunV,zSunC;')
       .replace('#include <map_fragment>', `#include <map_fragment>\n { vec2 zz=vMapUv*vec2(textureSize(map,0)); vec2 dx=dFdx(zz),dy=dFdy(zz); float l=max(0.,.5*log2(max(dot(dx,dx),dot(dy,dy)))); diffuseColor.a*=1.+l*.3; }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n { float b=pow(max(dot(-normalize(vViewPosition),zSunV),0.),3.); totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.1,1.25,.5)*zSunC*(b*.55+.06); }`)
@@ -126,7 +127,7 @@ export function foliageDepth(map, amp) {
 export function seaMat() {
   const m = new THREE.MeshStandardMaterial({ color: 0x0f4f63, roughness: 0.09, metalness: 0.0, normalMap: ptex('water_n'), transparent: true });
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, { zTime: U.time }); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float shore; varying float vS; varying highp vec3 vWP;').replace('#include <project_vertex>', '#include <project_vertex>\n vS=shore; vWP=(modelMatrix*vec4(transformed,1.)).xyz;');
+    bind(sh); Object.assign(sh.uniforms, { zTime: U.time }); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float shore; varying float vS; varying highp vec3 vWP;').replace('#include <project_vertex>', '#include <project_vertex>\n vS=shore; vWP=(modelMatrix*vec4(transformed,1.)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vS; varying highp vec3 vWP; uniform float zTime; float zFoam;' + NOISE)
       .replace('#include <map_fragment>', `
         float n=zf(vWP.xz*.12), n2=zf(vWP.xz*.9+zTime*.25); float d=vS+n*7.-3.; float a=0.;

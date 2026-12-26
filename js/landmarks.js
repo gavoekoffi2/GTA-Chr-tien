@@ -85,7 +85,7 @@ function plazaIndependance(w, x, z, rot) {
 
 export function placeLandmarks(w, loaded) {
   for (const { def, scene } of loaded) {
-    prepare(scene); scene.position.set(def.x, def.y ?? 0.62, def.z); scene.rotation.y = def.rot; w.group.add(scene);
+    prepare(scene); scene.position.set(def.x, def.y ?? 0.62, def.z); scene.rotation.y = def.rot; w.group.add(scene); (w.landmarkScenes || (w.landmarkScenes = [])).push(scene);
     if (def.collideWorld) w.addPoly(def.collideWorld);
     if (def.collideRound) { const [cx, cz, r] = def.collideRound, P = []; for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; P.push(cx + Math.cos(a) * r, cz + Math.sin(a) * r); } w.addPoly(P); }
     if (def.collideRot) { const r = def.collideRot, hx = r.w / 2, hy = r.d / 2, P = (a, b) => [r.cx + r.ax[0] * a + r.ay[0] * b, r.cz + r.ax[1] * a + r.ay[1] * b]; w.addPoly([...P(-hx, -hy), ...P(hx, -hy), ...P(hx, hy), ...P(-hx, hy)]); }
