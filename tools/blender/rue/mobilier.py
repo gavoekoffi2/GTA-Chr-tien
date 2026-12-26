@@ -432,6 +432,26 @@ def filet(q): # filets de pêche en tas, flotteurs
         o.toile(lambda u, v: A([cx + (u * 2 - 1) * R * 1.05, h((u * 2 - 1) * 1.05, 1.05 - v * 2.1) - .012, cz + (1.05 - v * 2.1) * R * .8]), n, n, lin(c), MAT); o.U[k:] = [(JUTE[0] + JU * min(1, max(0, .5 + (p[0] - cx) * .5)), JUTE[1] + JV * min(1, max(0, .5 + (p[2] - cz) * .5))) for p in o.P[k:]]
     if q == 0: [o.fruit((math.cos(a) * (.3 + .3 * o.r.random()), .3 - .1 * o.r.random(), math.sin(a) * .45), (.035, .055), [lin('#e08a2a'), BLANC, lin('#d8402c')][i % 3], 6, 4, nz(o.r.normal(size=3))) for i, a in enumerate(np.linspace(0, 6, 13))]
     return o
+def cargo(q): # porte-conteneurs au mouillage, vu de loin : 150 m
+    o = Obj(201); r = o.r; n = (20, 8)[q]; st = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(min(1, max(0, (x - a) / (b - a)))); blanc = lin('#e8e6df'); rouge = lin('#7c2a20'); CT = [lin(c) for c in ('#b5442c', '#1f5f8f', '#2f7a4c', '#c98a2a', '#8f8f8a', '#7a2f4a', '#d9d4c6', '#20405a')]
+    for sg in (-1, 1):
+        for v0, v1, col, w in ((0., .3, rouge, MAT), (.3, 1., BLANC, TEI)):
+            o.toile(lambda u, v, sg=sg, v0=v0, v1=v1: (lambda t, y: A([-75 + 150 * t + 8 * y * st(.8, 1, t), -1.5 + 11.5 * y + 3.2 * y * st(.84, .97, t), sg * 12.5 * min(1, max(0, 1 - t) * 5) ** .62 * min(1, t * 9 + .45) ** .5 * (1 - .3 * (1 - y) * st(.7, 1, t))]))(u if sg > 0 else 1 - u, v0 + (v1 - v0) * v), n, 2 if v0 else 1, col, w)
+    o.boite((-3, 9.7, 0), (138, .4, 23), lin('#5c3228')); o.quad((-75, -1.5, -9), (-75, -1.5, 9), (-75, 10, 9), (-75, 10, -9), BLANC, TEI)
+    for b in range(8):
+        x = -40 + b * 13.2; hmax = [4, 5, 5, 4, 5, 4, 3, 2][b]
+        for h in range(hmax):
+            z = -11.2
+            while z < 10:
+                l = min(11.2 - z, 2.5 * (1 + int(r.random() * 3)));
+                if h < hmax - 1 or r.random() < .7: o.boite((x, 10.2 + 1.3 + h * 2.62, z + l / 2), (12.2, 2.6, l - .06), CT[int(r.random() * 8)] * (.75 + r.random() * .4), None, MAT, None, '-y')
+                z += l
+    o.boite((-59, 20, 0), (12, 20, 20), blanc); o.boite((-59, 31.2, 0), (9, 2.6, 25), blanc); o.boite((-67, 25, 0), (6, 14, 6), lin('#c9702a')); o.boite((-67, 32.4, 0), (6.1, 2, 6.1), NOIR)
+    o.V = []
+    for k in range(6): y = 13 + k * 3.1; o.V.append(len(o.P)); o.quad((-52.95, y, 8.6), (-52.95, y, -8.6), (-52.95, y + 1.1, -8.6), (-52.95, y + 1.1, 8.6), lin('#ffdf9a'), MAT); [o.quad((-64 if sg > 0 else -54, y, sg * 10.05), (-54 if sg > 0 else -64, y, sg * 10.05), (-54 if sg > 0 else -64, y + 1.1, sg * 10.05), (-64 if sg > 0 else -54, y + 1.1, sg * 10.05), lin('#ffdf9a'), MAT) for sg in (-1, 1)]
+    for p, h in (((-59, 33, 0), 12), ((70, 13, 0), 12)): o.rond([p, (p[0], p[1] + h, 0)], .28, blanc, 4); o.tour([(0, -2.2), (2.2, 0), (0, 2.2)], (p[0], p[1] + h, 0), 5, lin('#fff0c8'), LAM)
+    for x, z in ((-52, 11), (-52, -11), (20, 12), (20, -12), (60, 0)): o.tour([(0, -1.7), (1.7, 0), (0, 1.7)], (x, 24 if x > 0 else 30, z), 5, lin('#ffd9a0'), LAM)
+    return o
 def pirogue(q): # pirogue de pêche : coque en sections, bancs, bandes peintes (image à part)
     o = Obj(113); L = 9.2; n = (22, 8)[q]; k = 5 if q == 0 else 3; r = o.r
     larg = lambda t: .74 * max(.0, math.sin(PI * min(1, max(0, t))) ** .62) + .02; livet = lambda t: .78 + 1.05 * abs(t * 2 - 1) ** 3.2; quille = lambda t: .02 + .82 * abs(t * 2 - 1) ** 4.2
@@ -451,9 +471,11 @@ def pirogue(q): # pirogue de pêche : coque en sections, bancs, bandes peintes (
 
 PIECES = dict(etalA=etalA, etalB=etalB, etalC=etalC, tomate=v_tomate, orange=v_orange, oignon=v_oignon, avocat=v_avocat, mangue=v_mangue, coco=v_coco, piment=v_piment, ananas=v_ananas, plantain=v_plantain, igname=v_igname, cereale=v_cereale, pain=v_pain, pasteque=v_pasteque, pagne=v_pagne, feuilles=v_feuilles,
               parasol=parasol, kios0=kiosque(0), kios1=kiosque(1), kios2=kiosque(2), kios3=kiosque(3), cafet=cafet, cuisine=cuisine, pagnes=pagnes, couture=couture, pneus=pneus, bidons=bidons, sacs=sacs, caisses=caisses, chaise=chaise, banc=banc, jarres=jarres, char0=charrette(0), char1=charrette(1), char2=charrette(2), poubelle=poubelle,
-              pan0=panneau(2), pan1=panneau(3), pan2=panneau(7), linge=linge, apatam=apatam, filet=filet, pirogue=pirogue)
+              pan0=panneau(2), pan1=panneau(3), pan2=panneau(7), linge=linge, apatam=apatam, filet=filet, pirogue=pirogue, cargo=cargo)
 def un(a): # une pièce, dans son propre processus
-    nom, q = a; o = PIECES[nom](q); petit = nom in ('tomate', 'orange', 'oignon', 'avocat', 'mangue', 'coco', 'piment', 'ananas', 'plantain', 'igname', 'cereale', 'pain', 'pasteque', 'pagne', 'feuilles'); o.reste = .42 if petit else 0.; o.fini((.35 if petit else 1.2), (20, 14)[q], .34 if petit else .36); return nom + str(q), (o.P, o.N, o.U, o.C, o.W, o.T, o.L)
+    nom, q = a; o = PIECES[nom](q); petit = nom in ('tomate', 'orange', 'oignon', 'avocat', 'mangue', 'coco', 'piment', 'ananas', 'plantain', 'igname', 'cereale', 'pain', 'pasteque', 'pagne', 'feuilles'); o.reste = .42 if petit else 0.; o.fini((.35 if petit else 9. if nom == 'cargo' else 1.2), (20, 14)[q], .34 if petit else .36);
+    if nom == 'cargo': f = (np.abs(np.asarray(o.P)[:, 0] + 59) < 6.2) & (np.asarray(o.C)[:, 0] > .5) & (np.asarray(o.C)[:, 2] < np.asarray(o.C)[:, 0] * .55); o.L[f] = 1.
+    return nom + str(q), (o.P, o.N, o.U, o.C, o.W, o.T, o.L)
 if __name__ == '__main__':
     import time, multiprocessing as mp; t0 = time.time(); noms = [a for a in sys.argv[1:] if a in PIECES] or list(PIECES); P = {}
     with mp.get_context('fork').Pool(4) as pool:

@@ -9,7 +9,7 @@ let K = null, attente = null; const M = {};
 export const lire = async (url, lum) => {
   const b = await unzip(url), l = new DataView(b).getUint32(4, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 8, l))), o = 8 + l, K = {};
   for (const k in H) { const d = H[k], n = d.n, p = new Int16Array(b, o + d.p, n * 4), g = new THREE.BufferGeometry(), P = new Float32Array(n * 3), N = new Int8Array(b, o + d.g, n * 4).slice(), C = new Uint8Array(b, o + d.k, n * 4).slice(), s = d.e / 32767, B = lum && new Uint8Array(n);
-    for (let i = 0; i < n; i++) { for (let j = 0; j < 3; j++) P[i * 3 + j] = d.c[j] + p[i * 4 + j] * s; if (lum) B[i] = C[i * 4 + 3]; C[i * 4 + 3] = N[i * 4 + 3] * 2; N[i * 4 + 3] = 0; }
+    for (let i = 0; i < n; i++) { for (let j = 0; j < 3; j++) P[i * 3 + j] = d.c[j] + p[i * 4 + j] * s; if (lum) B[i] = C[i * 4 + 3]; C[i * 4 + 3] = N[i * 4 + 3] * 2; N[i * 4 + 3] = 0; if (Math.abs(N[i * 4]) + Math.abs(N[i * 4 + 1]) + Math.abs(N[i * 4 + 2]) < 24) N[i * 4 + 1] = 127; } // jamais de normale nulle : elle noircirait l'écran
     g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(C, 4, true)); if (d.u !== undefined) { const u = new Uint16Array(b, o + d.u, n * 2), V = new Float32Array(n * 2); for (let i = 0; i < n * 2; i++) V[i] = u[i] / 65535 * d.um; g.setAttribute('uv', new THREE.BufferAttribute(V, 2)); }
     if (lum) g.setAttribute('lum', new THREE.BufferAttribute(B, 1, true)); g.setIndex(new THREE.BufferAttribute(d.b ? new Uint32Array(b, o + d.i, d.t) : new Uint16Array(b, o + d.i, d.t), 1)); g.computeBoundingSphere(); K[k] = g; }
   return K;

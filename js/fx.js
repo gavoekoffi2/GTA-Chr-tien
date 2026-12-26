@@ -8,6 +8,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { S, L } from './state.js';
 import { audio } from './audio.js';
 import { Z } from './shading.js';
+import { Reflets } from './reflets.js';
 
 const Grade = {
   uniforms: { tDiffuse: { value: null }, vig: { value: 0.12 }, sat: { value: 1.03 }, con: { value: 1.02 }, warm: { value: 0.35 }, night: { value: 0 }, flash: { value: 0 }, t: { value: 0 }, grain: { value: 0.018 } },
@@ -23,23 +24,24 @@ const Grade = {
 };
 
 export const fx = {
-  on: false, ao: null,
-  init(renderer, scene, camera) { this.r = renderer; this.scene = scene; this.camera = camera; },
+  on: false, ao: null, ref: null, foc: 4, dof: 0, // mise au point voulue par la mise en scène : distance (m) et force
+  init(renderer, scene, camera, G) { this.G = G; this.r = renderer; this.scene = scene; this.camera = camera; },
   setQuality(q) {
-    this.on = q === 'high' && S.settings.fx !== false; if (!this.on) { if (this.comp) { this.comp.dispose(); this.comp = null; this.ao = null; } return; }
+    this.on = q === 'high' && S.settings.fx !== false; if (!this.on) { if (this.comp) { this.comp.dispose(); if (this.ref) this.ref.dispose(); this.comp = null; this.ao = null; this.ref = null; } return; }
     if (!this.comp) {
       const c = this.comp = new EffectComposer(this.r, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 })); this.rp = new RenderPass(this.scene, this.camera); c.addPass(this.rp);
       this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.3, 0.55, 1); c.addPass(this.bloom); const out = new OutputPass(); out.uniforms.zTone = Z.zTone; out.uniforms.zTint = Z.zTint; c.addPass(out); this.grade = new ShaderPass(Grade); c.addPass(this.grade);
       // occlusion ambiante N8AO (chargée seulement ici) : ombres douces dans les creux et sous les objets
-      import('../vendor/n8ao/N8AO.js').then(({ N8AOPass }) => { if (this.comp !== c) return; const p = new N8AOPass(this.scene, this.camera, innerWidth, innerHeight), k = p.configuration; k.aoRadius = 2.6; k.distanceFalloff = 0.8; k.intensity = 2.6; k.halfRes = true; k.gammaCorrection = false; k.transparencyAware = false; k.aoSamples = 12; k.denoiseSamples = 6; k.denoiseRadius = 8; p.beautyRenderTarget.samples = 4; this.ao = p; c.insertPass(p, 0); this.rp.enabled = false; this.resize(); }).catch(e => console.warn('ao', e));
+      import('../vendor/n8ao/N8AO.js').then(({ N8AOPass }) => { if (this.comp !== c) return; const p = new N8AOPass(this.scene, this.camera, innerWidth, innerHeight), k = p.configuration; k.aoRadius = 2.6; k.distanceFalloff = 0.8; k.intensity = 2.6; k.halfRes = true; k.gammaCorrection = false; k.transparencyAware = false; k.aoSamples = 12; k.denoiseSamples = 6; k.denoiseRadius = 8; p.beautyRenderTarget.samples = 4; this.ao = p; c.insertPass(p, 0); this.rp.enabled = false; c.insertPass(this.ref = new Reflets(this.G, this.camera), 2); this.resize(); }).catch(e => console.warn('ao', e));
     }
     this.resize();
   },
-  setAO(on) { if (this.ao) { this.ao.enabled = on; this.rp.enabled = !on; } },
+  setAO(on) { if (this.ao) { this.ao.enabled = this.ref.enabled = on; this.rp.enabled = !on; } },
   resize() { if (!this.comp) return; this.comp.setPixelRatio(this.r.getPixelRatio()); this.comp.setSize(innerWidth, innerHeight); },
   render(night = 0) {
     if (!this.on || !this.comp) { this.r.render(this.scene, this.camera); return; }
     const u = this.grade.uniforms; u.night.value = night; u.flash.value = weather.flash * 0.18; u.t.value = (performance.now() % 1000) / 1000;
+    if (this.ref) { this.ref.foc = this.foc; this.ref.dof = this.dof; }
     const e = 1 / this.r.toneMappingExposure; this.bloom.threshold = (1.7 - night * 0.8) * e; this.bloom.strength = 0.07 + night * 0.16; this.bloom.radius = 0.4 + night * 0.2;
     this.comp.render();
   },

@@ -81,7 +81,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 renderer.toneMapping = THREE.CustomToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
 G.renderer = renderer;
 const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.25, 1200);
-const light = G.sky = new Lighting(G, renderer, camera); light.onNight = setVehicleNight; fx.init(renderer, G.scene, camera); G.cam = camera; G.weather = weather; G.fx = fx;
+const light = G.sky = new Lighting(G, renderer, camera); light.onNight = setVehicleNight; fx.init(renderer, G.scene, camera, G); G.cam = camera; G.weather = weather; G.fx = fx;
 
 // la définition s'adapte à la machine : on garde la fluidité avant tout
 let dyn = 1; const cap = () => (Q === 'high' ? 2 : Q === 'medium' ? 1.5 : 1);

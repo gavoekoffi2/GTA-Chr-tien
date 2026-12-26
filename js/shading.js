@@ -30,9 +30,17 @@ export function installShading(tier) {
   S.fog_vertex = '#ifdef USE_FOG\n vZw=(vec4(mvPosition.xyz,0.)*viewMatrix).xyz;\n#endif';
   S.fog_pars_fragment = '#ifdef USE_FOG\n varying vec3 vZw; uniform sampler2D zHaze; uniform vec4 zAir;\n#endif';
   S.fog_fragment = '';
+  S.project_vertex += '\n#ifdef ZMER\n gl_Position.z=min(gl_Position.z,gl_Position.w*.999995);\n#endif'; // la mer va jusqu'à l'horizon, au-delà de la portée de la caméra
+  S.envmap_physical_pars_fragment = S.envmap_physical_pars_fragment.replace('reflectVec = transformDirectionByInverseViewMatrix( reflectVec, viewMatrix );', '$&\n#ifdef ZEAU\n reflectVec.y=abs(reflectVec.y)+.015; reflectVec=normalize(reflectVec);\n#endif');
   S.tonemapping_fragment = /* glsl */`#ifdef USE_FOG
   { float zd=length(vZw); vec3 zv=vZw/max(zd,1e-3); float zq=zv.y*zAir.y, zi=zAir.x*exp(-max(cameraPosition.y,0.)*zAir.y)*(abs(zq)>1e-4?(1.-exp(-min(zd*zq,40.)))/zq:zd);
-    float zf_=1.-exp(-zi); zf_=max(zf_,smoothstep(zAir.z*.8,zAir.z,zd)); vec3 zh_=texture2D(zHaze,vec2(atan(zv.z,zv.x)*.15915494+.5,sqrt(clamp(zv.y,0.,.6)/.6))).rgb; 
+    float zf_=1.-exp(-zi); 
+    #ifdef ZMER
+     zf_=max(zf_,smoothstep(3200.,5000.,zd));
+    #else
+     zf_=max(zf_,smoothstep(zAir.z*.8,zAir.z,zd));
+    #endif
+    vec3 zh_=texture2D(zHaze,vec2(atan(zv.z,zv.x)*.15915494+.5,sqrt(clamp(zv.y,0.,.6)/.6))).rgb; 
     #ifdef ZPREM
      gl_FragColor.rgb=mix(gl_FragColor.rgb,zh_*gl_FragColor.a,zf_);
     #else
@@ -55,7 +63,7 @@ export function installShading(tier) {
   S.lights_fragment_begin = S.lights_fragment_begin
     .replace('IncidentLight directLight;', /* glsl */`IncidentLight directLight;
     vec3 zzP=((vec4(geometryPosition,1.)-viewMatrix[3])*viewMatrix).xyz, zzN=transformNormalByInverseViewMatrix(geometryNormal,viewMatrix), zzG=transformNormalByInverseViewMatrix(nonPerturbedNormal,viewMatrix); vec4 zzA=zzT(zzP,zzG);
-    float zzS=1.-smoothstep(.2,1.1,zzA.r-zzP.y), zzF=1.;`)
+    float zzS=1.-smoothstep(.2,1.1,zzA.r-max(zzP.y,0.)), zzF=1.;`)
     // le soleil est la première lumière directionnelle : ombre fine près du joueur, carte d'ombre de la ville au-delà
     .replace(/(directionalLightShadow = directionalLightShadows\[ i \];[\s\S]*?: 1\.0;)/, /* glsl */`$1
 		{ vec3 zc=vDirectionalShadowCoord[ i ].xyz/vDirectionalShadowCoord[ i ].w; vec2 ze=abs(zc.xy*2.-1.); if(receiveShadow) zzF=smoothstep(.84,.98,max(ze.x,ze.y)); }`)
@@ -67,8 +75,15 @@ export function installShading(tier) {
     if(zGeo.z>.004){ vec3 zl=texture2D(zT2,(zzP.xz+zzG.xz*2.6-zOrg.xy)*zOrg.zw).rgb*zGeo.z; float zy=zzP.y; iblIrradiance+=zl*(zzN.y>0.?mix(.62,1.,zzN.y):mix(.62,.2,-zzN.y))*(1.-smoothstep(4.6,9.5,zy)); } }
   #endif
   #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
-  { vec3 zr=transformNormalByInverseViewMatrix(reflect(-geometryViewDir,geometryNormal),viewMatrix); float zv=mix(zzA.g,1.,clamp(zzP.y/zGeo.y,0.,1.)*.85), zs=sqrt(clamp(1.-zv,0.,1.)), zw=.08+material.roughness*.5, zo=smoothstep(zs-zw-.06,zs+zw,zr.y); vec3 zc=zFac*.33+zBnc*zzA.b*.2+texture2D(zT2,(zzP.xz+zr.xz*6.-zOrg.xy)*zOrg.zw).rgb*zGeo.z*.16;
+  { vec3 zr=transformNormalByInverseViewMatrix(reflect(-geometryViewDir,geometryNormal),viewMatrix);
+    #ifdef ZEAU
+     zr.y=abs(zr.y)+.015; zr=normalize(zr);
+    #endif
+    float zv=mix(zzA.g,1.,clamp(zzP.y/zGeo.y,0.,1.)*.85), zs=sqrt(clamp(1.-zv,0.,1.)), zw=.08+material.roughness*.5, zo=smoothstep(zs-zw-.06,zs+zw,zr.y); vec3 zc=zFac*.33+zBnc*zzA.b*.2+texture2D(zT2,(zzP.xz+zr.xz*6.-zOrg.xy)*zOrg.zw).rgb*zGeo.z*.16;
     ${HQ ? /* glsl */`if(zRef>.5&&material.roughness<.32){ float t=1.2; zo=1.; vec3 q; for(int i=0;i<16;i++){ q=zzP+zzN*.6+zr*t; if(q.y>70.) break; float h=texture2D(zT2,(q.xz-zOrg.xy)*zOrg.zw).a; if(h>q.y+.4){ float up=clamp((h-q.y)/h,0.,1.); vec4 s=texture2D(zT1,(q.xz-zr.xz*5.-zOrg.xy)*zOrg.zw); float wi=step(.45,fract(q.y*.32))*step(.35,fract((q.x+q.z)*.29)); zc=(zFac*.42+zBnc*s.b*.34+zFac*1.6*(1.-smoothstep(.2,1.,s.r-q.y)))*mix(1.,.45,wi*(1.-material.roughness*3.))+texture2D(zT2,(q.xz-zr.xz*4.-zOrg.xy)*zOrg.zw).rgb*zGeo.z*.3*(1.-smoothstep(3.,8.,q.y)); zo=smoothstep(110.,170.,t)*.6; break; } t*=1.34; } }` : ''}
+    #ifdef ZMER
+     zo=1.;
+    #endif
     zc=max(zc,vec3(0.)); radiance=mix(zc,radiance,zo);
     #ifdef USE_CLEARCOAT
       clearcoatRadiance=mix(zc,clearcoatRadiance,zo);

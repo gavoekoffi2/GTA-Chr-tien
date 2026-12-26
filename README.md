@@ -54,6 +54,8 @@ Comme dans San Andreas, la ville propose des missions de la vie de tous les jour
 - **🐐 Animaux** : chèvres, poules, coqs, chiens, vaches, oiseaux… et une brebis perdue à retrouver.
 - **📷 Mode photo** avec filtres, poses et versets ; **🗺 grande carte** plein écran avec itinéraire.
 - **🎬 Mise en scène de cinéma** : film d'ouverture, dialogues filmés, narration et animateurs radio en français d'Afrique de l'Ouest.
+- **🌊 La mer** : vagues qui gonflent, déferlent et lèchent le sable, plage photo-scannée (sable sec, tassé, mouillé), lagunes aux bords naturels, pirogues de pêche sur la houle et cargos au mouillage dans la brume.
+- **Reflets et lumière** : en haute qualité, le ciel, les maisons, les lampes et les passants se reflètent dans les flaques, les lagunes et le sable mouillé ; rayons du soleil dans la brume et flou d'arrière-plan pendant les scènes filmées. Sur téléphone, les cocotiers gardent une vraie ombre de palmes.
 - **Rendu** : matières photo-scannées, relief des façades, végétation, pluie et orage, nuit éclairée, reflets, lumière de plateau sur les visages ; personnages africains en wax et tenues du quotidien.
 
 ## Lancer le jeu
@@ -95,6 +97,7 @@ Puis ouvrir `http://localhost:8000`. Il peut aussi être publié tel quel sur Gi
 - `js/mate.js`, `js/fauna.js` : compagnon, animaux
 - `js/cinema.js`, `js/bigmap.js` : films, dialogues filmés, mode photo, grande carte
 - `js/surface.js`, `js/lighting.js`, `js/fx.js` : matières, lumière, météo et effets
+- `js/eau.js`, `js/reflets.js` : mer, plage, lagunes ; reflets, rayons de soleil et mise au point
 - `js/main.js` : boucle de jeu, menus, mini-carte
 - `js/pulse.js` : accord du joueur, avis avec étoiles, envoi au service de suivi (`suivi/`, voir `suivi/README.md`)
 - `tools/` : scripts qui ont servi à préparer les données (cartes, personnages, animations)

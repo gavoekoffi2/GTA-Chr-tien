@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { S, L } from './state.js';
 import { facadeTex, shopTex, wallTex } from './facades.js';
-import { ptex, ground, wall, aged, seaMat, wear, terre, piste, toit } from './surface.js';
+import { ptex, ground, wall, aged, wear, terre, piste, toit } from './surface.js';
+import { Eau, eauVide, profil } from './eau.js';
 import { Terrain, lots } from './terrain.js';
 import { Forest } from './nature.js';
 import { Detail } from './detail.js';
@@ -156,7 +157,7 @@ export class World {
     this.group = new THREE.Group(); scene.add(this.group);
     this.rng = rng32(cityId.length * 977 + 5);
     this.buckets = {}; this.mats = {}; this.segGrid = new Map(); this.polyGrid = new Map();
-    this.pois = {}; this.nightMats = []; this.walls = []; this.inst = { palm: [], tree: [], lamp: [], bench: [], stall: [], tank: [], rebar: [], fer: [], tas: [], bloc: [], but: [] }; this.afr = !this.cfg.style; this.terU = { zTer: { value: null }, zTo: { value: new THREE.Vector4() }, zVert: { value: 0.5 } };
+    this.pois = {}; this.nightMats = []; this.walls = []; this.inst = { palm: [], tree: [], lamp: [], bench: [], stall: [], tank: [], rebar: [], fer: [], tas: [], bloc: [], but: [] }; this.afr = !this.cfg.style; this.terU = { zTer: { value: null }, zTo: { value: new THREE.Vector4() }, zVert: { value: 0.5 } }; this.eauU = eauVide(); this.rue = new Rue(this); this.eau = new Eau(this);
     const e = data.ext; this.ext = { x0: e[0], z0: e[1], x1: e[2], z1: e[3] };
     this.bounds = { x0: e[0] + 60, z0: e[1] + 60, x1: e[2] - 60, z1: e[3] - 60 };
     this.build();
@@ -268,32 +269,22 @@ export class World {
     // terre et mer
     const gname = this.afr ? 'tex:terre' : 'tex:' + cfg.ground;
     if (this.shore) {
-      const land = this.bk(gname), sand = this.bk('tex:sand');
-      const G0 = 140, xa = ex.x0 - 700, xb = ex.x1 + 700, za = ex.z0 - 700;
-      for (let x = xa; x < xb; x += G0) { const z0 = this.shoreZ(x) - 70, z1 = this.shoreZ(x + G0) - 70, zm = Math.min(z0, z1);
+      const land = this.bk(gname);
+      const G0 = 144, xa = ex.x0 - 700, xb = xa + Math.ceil((ex.x1 + 700 - xa) / G0) * G0, za = ex.z0 - 700; // même pas (12 m) que la bande de plage : bord à bord
+      for (let x = xa; x < xb; x += G0) { const L = []; for (let i = 0; i < 13; i++) L.push(this.shoreZ(x + i * 12) - 58); const zm = Math.min(...L) - 0.01;
         for (let z = za; z < zm; z += G0) { const e0 = Math.min(z + G0, zm); land.up([x, 0, z], [x + G0, 0, z], [x + G0, 0, e0], [x, 0, e0], 3.4); }
-        land.up([x, 0, zm], [x + G0, 0, zm], [x + G0, 0, z1], [x, 0, z0], 3.4);
-        sand.up([x, 0, z0], [x + G0, 0, z1], [x + G0, -0.35, z1 + 76], [x, -0.35, z0 + 76], 3.4); sand.up([x, -0.35, z0 + 76], [x + G0, -0.35, z1 + 76], [x + G0, -3, z1 + 130], [x, -3, z0 + 130], 3.4); }
-      const D = [-7, -2, 1, 4, 8, 14, 22, 34, 52, 80, 130, 240, 600, 1600, 5000], P = [], Nn = [], Uv = [], Sh = [], I = [], cols = Math.ceil((xb - xa + 6000) / 24);
-      for (let i = 0; i <= cols; i++) { const x = xa - 3000 + i * 24, z0 = this.shoreZ(x); for (const q of D) { P.push(x, -0.33, z0 + q); Nn.push(0, 1, 0); Uv.push(x / 10, (z0 + q) / 10); Sh.push(q); } }
-      const n = D.length; for (let i = 0; i < cols; i++) for (let j = 0; j < n - 1; j++) { const k = i * n + j; I.push(k, k + 1, k + n, k + n, k + 1, k + n + 1); }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Nn, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(Uv, 2)); g.setAttribute('shore', new THREE.Float32BufferAttribute(Sh, 1)); g.setIndex(I);
-      const sea = new THREE.Mesh(g, seaMat()); sea.receiveShadow = true; sea.frustumCulled = false; this.group.add(sea);
+        for (let i = 0; i < 12; i++) land.up([x + i * 12, 0, zm], [x + i * 12 + 12, 0, zm], [x + i * 12 + 12, 0, L[i + 1]], [x + i * 12, 0, L[i]], 3.4); }
+      this.eau.mer(xa, xb);
     } else {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(8000, 8000, 56, 56), this.mat(gname)); { const u = m.geometry.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * 2350, u.getY(i) * 2350); }
       m.rotation.x = -Math.PI / 2; m.receiveShadow = true; this.group.add(m);
     }
     // eau intérieure, verdure, terrains
     const flt = a => a.map(v => v / 10);
-    if (d.water.length) {
-      const wm2 = new THREE.MeshStandardMaterial({ color: this.afr ? 0x2b3a2c : cfg.water === 'river' ? 0x4f7672 : 0x3b7f8f, roughness: this.afr ? 0.07 : 0.15, metalness: this.afr ? 0 : 0.5, normalScale: new THREE.Vector2(this.afr ? 0.3 : 1, this.afr ? 0.3 : 1), normalMap: ptex('water_n').clone() }); wm2.normalMap.repeat.set(1, 1); wm2.normalMap.needsUpdate = true;
-      this.mats['water'] = wm2; const wb = this.buckets['water'] = new Bucket(); this.water2 = wm2;
-      for (const w of d.water) { const p = flt(w); try { wb.poly(p, 0.035, 14); } catch (e) { continue; } this.addPoly(p); }
-    }
+    if (d.water.length || (d.rivers && d.rivers.length && cfg.riverW)) { this.eau.carte(d); this.mats['water'] = this.eau.matDouce(); }
+    if (d.water.length) { const wb = this.bk('water'); if (this.afr) this.eau.nappe(wb); for (const w of d.water) { const p = flt(w); if (!this.afr) try { wb.poly(p, 0.02, 14); } catch (e) { continue; } this.addPoly(p); } }
     this.rivers = [];
-    if (d.rivers && d.rivers.length && cfg.riverW) {
-      if (!this.mats['water']) { const wm3 = new THREE.MeshStandardMaterial({ color: 0x4f7672, roughness: 0.15, metalness: 0.5, normalMap: ptex('water_n').clone() }); wm3.normalMap.needsUpdate = true; this.mats['water'] = wm3; this.buckets['water'] = new Bucket(); this.water2 = wm3; }
-      const wb = this.buckets['water'];
+    if (d.rivers && d.rivers.length && cfg.riverW) { const wb = this.bk('water');
       for (const r of d.rivers) { const p = flt(r); this.rivers.push(p); for (let i = 0; i < p.length - 2; i += 2) { wb.ribbon(p[i], p[i + 1], p[i + 2], p[i + 3], cfg.riverW, 0.036, 14); for (let k = 0; k < 10; k++) { const a0 = k * Math.PI / 5, a1 = a0 + Math.PI / 5, rr = cfg.riverW / 2; wb.tri([p[i], 0.036, p[i + 1]], [p[i] + Math.cos(a0) * rr, 0.036, p[i + 1] + Math.sin(a0) * rr], [p[i] + Math.cos(a1) * rr, 0.036, p[i + 1] + Math.sin(a1) * rr], 14); } } }
     }
     this.greens = [];
@@ -304,9 +295,9 @@ export class World {
     this.buildRoads();
     this.buildBuildings();
     this.setupPois();
-    this.rue = new Rue(this); this.props();
+    this.props();
     decorate(this); if (this.afr) { lots(this); this.ter = new Terrain(this); for (const P of this.ter.paths) for (let i = 1; i < P.length; i++) this.bk('tex:sentier', P[0][0], P[0][1]).strip(P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], 1.9, 0.022, 12, -1, 1); }
-    for (const k in this.buckets) { if (!this.buckets[k].i.length) continue; const m = this.buckets[k].mesh(this.mats[k.split('@')[0]]); if (/asphalt|mark|pave|laterite|sand|grass|water|ao:|wear:|concrete@/.test(k) && !k.startsWith('plaster')) m.castShadow = false; if (k === 'mark') m.renderOrder = 3; if (k.startsWith('ao:')) m.renderOrder = 1; if (k.startsWith('wear:')) m.renderOrder = 2; if (!m.castShadow && /ao:|wear:/.test(k)) m.receiveShadow = k.startsWith('wear'); this.group.add(m); }
+    for (const k in this.buckets) { if (!this.buckets[k].i.length) continue; const m = this.buckets[k].mesh(this.mats[k.split('@')[0]]); if (/asphalt|mark|pave|laterite|sand|grass|water|ao:|wear:|concrete@/.test(k) && !k.startsWith('plaster')) m.castShadow = false; if (k === 'mark') m.renderOrder = 3; if (k === 'water') m.renderOrder = -1; if (k.startsWith('ao:')) m.renderOrder = 1; if (k.startsWith('wear:')) m.renderOrder = 2; if (!m.castShadow && /ao:|wear:/.test(k)) m.receiveShadow = k.startsWith('wear'); this.group.add(m); }
     this.buildInstances();
     this.greenBox = this.greens.map(g => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < g.length; i += 2) { x0 = Math.min(x0, g[i]); x1 = Math.max(x1, g[i]); z0 = Math.min(z0, g[i + 1]); z1 = Math.max(z1, g[i + 1]); } return [x0, x1, z0, z1, g]; });
     this.forest = new Forest(this); if (this.q !== 'low' || this.afr) this.detail = new Detail(this);
@@ -346,12 +337,24 @@ export class World {
     for (const s of [1, -1]) { const nx = -dz * s, nz = dx * s, o = e.w / 2 + 0.02, P = (t, k, y) => [n.x + dx * t + nx * (o + k), y, n.z + dz * t + nz * (o + k)], a = w1, b = l - w2, q = (A, B, C, D) => (s > 0 ? K.quad(B, A, D, C, 0, 0, (b - a) / 2, 0.1) : K.quad(A, B, C, D, 0, 0, (b - a) / 2, 0.1)); q(P(a, 0, 0), P(b, 0, 0), P(b, 0, H), P(a, 0, H)); q(P(b, W, 0), P(a, W, 0), P(a, W, H), P(b, W, H)); K.up(P(a, 0, H), P(b, 0, H), P(b, W, H), P(a, W, H), 2); }
   }
 
+  // aucun mur ne doit mordre sur la chaussée : le bâtiment recule jusqu'au bord de la rue ; posé en plein milieu, il disparaît
+  degage(p) {
+    const C = 40, n = p.length / 2; if (!this.rg) { const g = this.rg = new Map(); this.nodes.forEach((a, i) => { for (const e of a.adj) { if (e.to > i) continue; const b = this.nodes[e.to], s = [a.x, a.z, b.x, b.z, e.w / 2 + (e.cls <= 3 ? 1.2 : 0.6)]; for (let u = Math.floor((Math.min(a.x, b.x) - 9) / C); u <= Math.floor((Math.max(a.x, b.x) + 9) / C); u++) for (let v = Math.floor((Math.min(a.z, b.z) - 9) / C); v <= Math.floor((Math.max(a.z, b.z) + 9) / C); v++) { const k = u + ',' + v; let l = g.get(k); if (!l) g.set(k, l = []); l.push(s); } } }); }
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, cx = 0, cz = 0; for (let i = 0; i < n; i++) { const x = p[i * 2], z = p[i * 2 + 1]; cx += x / n; cz += z / n; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+    const vu = new Set(); let ar = 0, bouge = false; for (let i = 0; i < n; i++) { const j = (i + 1) % n; ar += p[i * 2] * p[j * 2 + 1] - p[j * 2] * p[i * 2 + 1]; } ar = Math.abs(ar / 2);
+    for (let u = Math.floor(x0 / C); u <= Math.floor(x1 / C); u++) for (let v = Math.floor(z0 / C); v <= Math.floor(z1 / C); v++) for (const s of this.rg.get(u + ',' + v) || []) {
+      if (vu.has(s)) continue; vu.add(s); const [ax, az, bx, bz, hw] = s, dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz); if (L < 0.5 || Math.min(ax, bx) - hw > x1 || Math.max(ax, bx) + hw < x0 || Math.min(az, bz) - hw > z1 || Math.max(az, bz) + hw < z0) continue;
+      const tx = dx / L, tz = dz / L, sg = (cx - ax) * -tz + (cz - az) * tx, k = sg < 0 ? -1 : 1, nx = -tz * k, nz = tx * k; let mord = 0; for (let i = 0; i < n; i++) { const t = (p[i * 2] - ax) * tx + (p[i * 2 + 1] - az) * tz, d = (p[i * 2] - ax) * nx + (p[i * 2 + 1] - az) * nz; if (t > -1 && t < L + 1 && d < hw) mord = Math.max(mord, hw - d); }
+      if (!mord) continue; if (Math.abs(sg) < hw * 0.6 && ar < 700) { const t = (cx - ax) * tx + (cz - az) * tz; if (t > 0 && t < L) return null; }
+      for (let i = 0; i < n; i++) { const t = (p[i * 2] - ax) * tx + (p[i * 2 + 1] - az) * tz, d = (p[i * 2] - ax) * nx + (p[i * 2 + 1] - az) * nz; if (t > -1 && t < L + 1 && d < hw) { p[i * 2] += nx * (hw - d); p[i * 2 + 1] += nz * (hw - d); bouge = true; } } }
+    if (bouge) { let a = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n; a += p[i * 2] * p[j * 2 + 1] - p[j * 2] * p[i * 2 + 1]; } if (Math.abs(a / 2) < Math.max(8, ar * 0.3)) return null; this.recules = (this.recules || 0) + 1; } return p;
+  }
   buildBuildings() {
     const cfg = this.cfg, rng = this.rng, tinCols = ['#b0685a', '#9aa3aa', '#a8785c', '#8f9a9e', '#b9bcbc', '#8e6f5e', '#7f9aae'];
     this.bInfo = [];
     for (const b of this.data.b) {
       const lv = b[0], kind = b[1], n = (b.length - 2) / 2, p = new Array(n * 2);
-      for (let i = 0; i < n * 2; i++) p[i] = b[i + 2] / 10;
+      for (let i = 0; i < n * 2; i++) p[i] = b[i + 2] / 10; if (!this.degage(p)) { this.otes = (this.otes || 0) + 1; continue; }
       let ar = 0, cx = 0, cz = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n; ar += p[i * 2] * p[j * 2 + 1] - p[j * 2] * p[i * 2 + 1]; cx += p[i * 2]; cz += p[i * 2 + 1]; }
       ar = Math.abs(ar / 2); cx /= n; cz /= n;
       if (this.fuelSpots.some(f => Math.hypot(f[0] - cx, f[1] - cz) < 13 + Math.sqrt(ar) * 0.5)) continue;
@@ -504,7 +507,7 @@ export class World {
     for (const i of this.nodesNear(mk.cx, mk.cz, 130)) { const n = this.nodes[i]; for (const e of n.adj) { if (e.to > i || e.cls > 4) continue; const m = this.nodes[e.to], l = Math.hypot(m.x - n.x, m.z - n.z); if (l < 9) continue; const dx = (m.x - n.x) / l, dz = (m.z - n.z) / l;
       for (let s = 5; s < l - 4; s += 6.5) for (const side of [-1, 1]) { if (this.inst.stall.length > 70 || rng() < 0.35) continue; const off = e.w / 2 + 1.5, x = n.x + dx * s - dz * off * side, z = n.z + dz * s + dx * off * side; if (this.free(x, z, 1.5)) { const s = [x, 0, z, cols[rng() * cols.length | 0], Math.atan2(dz * side, -dx * side)]; this.rue.etal(x, z, s[4], s[3], this.inst.stall.push(s)); } } } }
     // pirogues sur la plage
-    if (this.shore) for (let k = 0; k < 15; k++) { const x = this.pois.beach.x - 330 + k * 44 + rng() * 18, z = this.shoreZ(x) - 9 - rng() * 11, h = Math.PI / 2 - 0.55 + rng() * 1.1, c = Math.cos(h) * 4.3, s = Math.sin(h) * 4.3; if (!this.free(x, z, 5)) continue; this.rue.bateaux.push([x, this.groundY(x, z) - 0.17, z, h, (rng() - 0.5) * 0.16, 0, 0.85 + rng() * 0.3]); for (const t of [-0.8, -0.27, 0.27, 0.8]) this.collide(x + c * t - 0.9, z - s * t - 0.9, x + c * t + 0.9, z - s * t + 0.9);
+    if (this.shore) for (let k = 0; k < 15; k++) { const x = this.pois.beach.x - 330 + k * 44 + rng() * 18, z = this.shoreZ(x) - 20 - rng() * 13, h = Math.PI / 2 - 0.55 + rng() * 1.1, c = Math.cos(h) * 4.3, s = Math.sin(h) * 4.3; if (!this.free(x, z, 5)) continue; this.rue.bateaux.push([x, this.groundY(x, z) - 0.17, z, h, (rng() - 0.5) * 0.16, 0, 0.85 + rng() * 0.3]); for (const t of [-0.8, -0.27, 0.27, 0.8]) this.collide(x + c * t - 0.9, z - s * t - 0.9, x + c * t + 0.9, z - s * t + 0.9);
       const fx = x + 4 + rng() * 5, fz = z - 7 - rng() * 6; if (k % 2 === 0 && this.free(fx, fz, 2)) this.rue.add('filet', fx, fz, rng() * 6); else if (k % 4 === 1 && this.free(fx, fz - 6, 3.4)) this.rue.add('apatam', fx, fz - 6, rng() * 0.6); }
   }
   plant(x, z, palmOk = true) {
@@ -557,7 +560,7 @@ export class World {
 
   // ---------- Requêtes ----------
   shoreZ(x) { const s = this.shore; if (!s) return 1e9; let i = 0; while (i < s.length - 2 && s[i + 1][0] < x) i++; const a = s[i], b = s[i + 1], t = Math.max(0, Math.min(1, (x - a[0]) / ((b[0] - a[0]) || 1))); return a[1] + (b[1] - a[1]) * t; }
-  groundY(x, z) { if (!this.shore) return 0; const d = z - (this.shoreZ(x) - 70); return d <= 0 ? 0 : -0.35 * Math.min(1, d / 76); }
+  groundY(x, z) { return this.shore ? profil(z - this.shoreZ(x)) : 0; }
   inside(x, z) { const l = this.polyGrid.get(key(x, z)); if (l) for (const p of l) if (pip(p, x, z)) return true; return false; }
   segDist(x, z, r) { // distance minimale aux murs (bornée par r)
     let best = r * r; const gx = Math.floor(x / CELL), gz = Math.floor(z / CELL);
@@ -619,8 +622,7 @@ export class World {
   inGreen(x, z) { for (const b of this.greenBox) if (x > b[0] && x < b[1] && z > b[2] && z < b[3] && pip(b[4], x, z)) return true; return false; }
   lampsNear(x, z, n) { const out = []; for (const l of this.inst.lamp) { const d = (l[0] - x) ** 2 + (l[2] - z) ** 2; if (d < 4900) out.push([d, l[0] - 2 * Math.cos(l[3]), l[2] + 2 * Math.sin(l[3])]); } return out.sort((a, b) => a[0] - b[0]).slice(0, n); }
   update(dt, t) {
-    if (window.G && G.player) { const p = G.eye || G.player.pos; this.forest.update(p.x, p.z); this.rue.update(p.x, p.z, G.hold); if (this.detail) this.detail.update(p.x, p.z, G.hold); }
-    if (this.water2) this.water2.normalMap.offset.x = t * 0.01;
+    if (window.G && G.player) { const p = G.eye || G.player.pos; this.forest.update(p.x, p.z); this.rue.update(p.x, p.z, G.hold); this.eau.update(dt, p, G.cam); if (this.detail) this.detail.update(p.x, p.z, G.hold); }
   }
   drawMap() {
     const e = this.ext, sc = 1.6, cv = document.createElement('canvas'); cv.width = Math.ceil((e.x1 - e.x0) / sc); cv.height = Math.ceil((e.z1 - e.z0) / sc);
@@ -637,7 +639,7 @@ export class World {
     this.mapCanvas = cv; this.mapScale = sc;
   }
   dispose() {
-    if (this.ter) this.ter.dispose(); if (this.rue) this.rue.dispose();
+    if (this.ter) this.ter.dispose(); if (this.rue) this.rue.dispose(); this.eau.dispose();
     this.group.traverse(o => { if (o.geometry) o.geometry.dispose(); const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) { for (const k of ['map', 'emissiveMap']) if (m[k] && m[k].isCanvasTexture) m[k].dispose(); m.dispose(); } });
     this.scene.remove(this.group);
   }

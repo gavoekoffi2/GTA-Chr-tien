@@ -9,7 +9,7 @@ const fan = (p, tri, h, P, H) => { for (const t of tri) for (const i of t) { P.p
 
 export class CityLight {
   constructor(r, w, q) {
-    this.r = r; this.w = w; const m = 30, e = w.ext, tx = this.tx = TX[q], x0 = e.x0 - m, z0 = e.z0 - m, W = Math.min(4096, Math.ceil((e.x1 + m - x0) / tx)), H = Math.min(4096, Math.ceil((e.z1 + m - z0) / tx)); this.W = W; this.H = H; this.org = new THREE.Vector4(x0, z0, 1 / (W * tx), 1 / (H * tx));
+    this.r = r; this.w = w; this.q0 = q; const m = 30, e = w.ext, tx = this.tx = TX[q], x0 = e.x0 - m, z0 = e.z0 - m, W = Math.min(4096, Math.ceil((e.x1 + m - x0) / tx)), H = Math.min(4096, Math.ceil((e.z1 + m - z0) / tx)); this.W = W; this.H = H; this.org = new THREE.Vector4(x0, z0, 1 / (W * tx), 1 / (H * tx));
     const RG = { format: THREE.RGFormat }, hm = target(W, H, { ...RG, samples: q === 'low' ? 0 : 4 }); this.st = target(W, H, { type: THREE.HalfFloatType }); this.s = [target(W, H, { format: THREE.RedFormat }), target(W, H, { format: THREE.RedFormat })]; const w4 = Math.ceil(W / 4), h4 = Math.ceil(H / 4); this.l = [target(w4, h4, { format: THREE.RedFormat }), target(w4, h4, { format: THREE.RedFormat })];
     this.t1 = target(W, H); this.t2 = target(W, H); this.rasterize(hm); const px = V(new THREE.Vector2(1 / W, 1 / H));
     // part de ciel visible depuis le sol (ou le toit) : horizon dans 16 directions
@@ -27,7 +27,7 @@ export class CityLight {
     const w = this.w, P = [], H = [], T = [], r = this.r, S = THREE.ShapeUtils;
     for (const b of w.bInfo) { const p = b.p; if (!p) continue; const c = []; for (let i = 0; i < p.length; i += 2) c.push(new THREE.Vector2(p[i], p[i + 1])); if (S.isClockWise(c)) { const n = c.length; for (let i = 0; i < n >> 1; i++) { const t = c[i]; c[i] = c[n - 1 - i]; c[n - 1 - i] = t; } } let tri; try { tri = S.triangulateShape(c, []); } catch { continue; } fan(c.flatMap(v => [v.x, v.y]), tri, b.h + 0.3, P, H); }
     const n0 = P.length / 2; const disc = (x, z, R, h) => { for (let k = 0; k < 7; k++) { const a = k / 7 * 6.2832, b = (k + 1) / 7 * 6.2832; P.push(x, z, x + Math.cos(a) * R, z + Math.sin(a) * R, x + Math.cos(b) * R, z + Math.sin(b) * R); H.push(h, h * 0.8, h * 0.8); } };
-    for (const t of w.inst.tree) disc(t[0], t[2], 2.7 * (t[3] || 1), 5.6 * (t[3] || 1)); for (const t of w.inst.palm) disc(t[0] + 0.8, t[2], 2.2 * (t[3] || 1), 7.4 * (t[3] || 1));
+    for (const t of w.inst.tree) disc(t[0], t[2], 2.7 * (t[3] || 1), 5.6 * (t[3] || 1)); if (this.q0 === 'high') for (const t of w.inst.palm) disc(t[0] + 0.8, t[2], 2.2 * (t[3] || 1), 7.4 * (t[3] || 1));
     for (let i = 0; i < P.length / 2; i++) T.push(i < n0 ? 0 : 1);
     const g = new THREE.BufferGeometry(); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 2)); g.setAttribute('h', new THREE.Float32BufferAttribute(H, 1)); g.setAttribute('k', new THREE.Float32BufferAttribute(T, 1));
     const mx = { blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, depthTest: false, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, transparent: true }, uo = V(this.org);

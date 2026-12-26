@@ -31,7 +31,7 @@ export class Lighting {
   }
   update(dt, force) {
     const G = this.G, W = weather, A = this.atm, c = this.c; G.tod = (G.tod + dt / 780) % 1;
-    const sv = Math.sin((G.tod - 0.25) * Math.PI * 2) * 0.9 + 0.6, el = clamp(sv * 0.85, -0.25, 1.2), az = 0.6 + G.tod * 2.2;
+    const sv = Math.sin((G.tod - 0.25) * Math.PI * 2) * 0.9 + 0.6, el = clamp(sv * 0.85, -0.25, 1.2), hs = clamp((G.tod - 0.5) / 0.366, -1.4, 1.4) * Math.PI / 2, az = Math.atan2(-Math.sin(hs) * 0.94, 0.34 + 0.1 * Math.cos(hs)); // lever à l'est, midi côté mer, coucher à l'ouest-sud-ouest
     const day = ss(sv, -0.04, 0.4), night = 1 - ss(sv, -0.14, 0.1), dusk = Math.max(0, 1 - Math.abs(sv - 0.08) / 0.34), cl = W.cloud, cov = ss(cl, 0.45, 1), S0 = this.sd.setFromSphericalCoords(1, Math.PI / 2 - el, az), moonK = ss(night, 0.55, 1) * (1 - cov * 0.8);
     // brume du matin au ras du sol, humidité de la côte, poussière de l'harmattan
     const dawn = G.tod < 0.5 ? ss(sv, -0.3, 0.05) * (1 - ss(sv, 0.3, 0.85)) : 0; A.U.uMie.value = Math.round((2 + dawn * 1.2 + cov * 2.5) * 4) / 4; A.U.uDust.value = Math.round(W.dust * 20) / 20;
@@ -50,7 +50,7 @@ export class Lighting {
     m.uAT.value.copy(E).multiplyScalar(0.34); m.uAT.value.r += 0.004 * night; m.uAT.value.g += 0.006 * night; m.uAT.value.b += 0.012 * night; m.uAB.value.copy(T).multiplyScalar(0.062); m.uAB.value.r += 0.021 * night; m.uAB.value.g += 0.0145 * night; m.uAB.value.b += 0.0085 * night;
     A.u.uSC.value.copy(c.sun).multiplyScalar(K); A.u.uM.value.copy(MOON); A.u.uFl.value = W.flash * (0.5 + night); const fresh = A.update(dt, force);
     // exposition : l'œil s'adapte
-    const ex = mix(clamp(1.7 * Math.pow(4.6 / Et, 0.5), 1.4, 4.2), 2.5, ss(night, 0.6, 1)); this.r.toneMappingExposure = ex; this.ex = ex; Z.zTint.value.set(1 + dusk * 0.03, 1, 1 - dusk * 0.03);
+    const ex = mix(clamp(1.7 * Math.pow(4.6 / Et, 0.5), 1.4, 4.2), 2.5, ss(night, 0.6, 1)); this.r.toneMappingExposure = ex; this.ex = ex; U.ex.value = 1 / ex; Z.zTint.value.set(1 + dusk * 0.03, 1, 1 - dusk * 0.03);
     this.cam.getWorldDirection(this.v); this.v.y = 0; this.v.normalize();
     const vis = (1 - W.rain * 0.35) * (1 - W.dust * 0.45); Z.zAir.value.set(0.00036 + dawn * 0.0011 + W.rain * 0.0022 + W.dust * 0.0036 + night * 0.0002, mix(0.0045, 0.02, dawn), this.far * vis, 0);
     G.night = night; G.day = day; if (G.world) G.world.setNight(night); if (this.onNight) this.onNight(night); U.sun.value.copy(this.dir); U.sunC.value.copy(sun.color).multiplyScalar(sun.intensity * 0.16); U.wet.value = W.wet; U.rain.value = W.rain; U.time.value = (U.time.value + dt) % 3600; U.wind.value = 0.7 + W.rain * 2.2 + W.dust * 1.2 + (W.kind === 'storm' ? 1.4 * W.rain : 0);
@@ -65,6 +65,6 @@ export class Lighting {
   }
   follow(p) { // la zone d'ombre fine suit le joueur, calée sur la grille de la carte d'ombre pour éviter le scintillement
     if (this.Q === 'medium') { this.r.shadowMap.autoUpdate = false; this.r.shadowMap.needsUpdate = (this.fr = (this.fr || 0) + 1) % 2 === 0 || !!this.G.hold; } else this.r.shadowMap.autoUpdate = true; // téléphones : ombres une image sur deux
-    const s = this.sun, k = this.R * 2 / s.shadow.mapSize.x * 8, x = Math.round((p.x + this.v.x * this.R * 0.45) / k) * k, z = Math.round((p.z + this.v.z * this.R * 0.45) / k) * k; s.target.position.set(x, 0, z); s.position.copy(this.dir).multiplyScalar(190).add(s.target.position); U.sunV.value.copy(this.dir).transformDirection(this.cam.matrixWorldInverse);
+    const s = this.sun, k = this.R * 2 / s.shadow.mapSize.x * 8, x = Math.round((p.x + this.v.x * this.R * 0.45) / k) * k, z = Math.round((p.z + this.v.z * this.R * 0.45) / k) * k; s.target.position.set(x, 0, z); U.omb.value.set(x, z, this.Q === 'low' ? 0 : this.R); s.position.copy(this.dir).multiplyScalar(190).add(s.target.position); U.sunV.value.copy(this.dir).transformDirection(this.cam.matrixWorldInverse);
   }
 }

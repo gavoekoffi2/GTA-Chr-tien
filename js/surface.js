@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { bind } from './shading.js';
 
 // valeurs partagées par tous les shaders du monde
-export const U = { wet: { value: 0 }, rain: { value: 0 }, time: { value: 0 }, wind: { value: 1 }, sun: { value: new THREE.Vector3(0.4, 0.8, 0.3) }, sunV: { value: new THREE.Vector3(0, 0, 1) }, sunC: { value: new THREE.Color(1, 1, 1) }, key: { value: 0.07 }, rim: { value: 0.06 } };
+export const U = { ex: { value: 1 }, omb: { value: new THREE.Vector3() }, // inverse de l'exposition (sert à borner les éclats) ; centre et rayon des ombres fines
+  wet: { value: 0 }, rain: { value: 0 }, time: { value: 0 }, wind: { value: 1 }, sun: { value: new THREE.Vector3(0.4, 0.8, 0.3) }, sunV: { value: new THREE.Vector3(0, 0, 1) }, sunC: { value: new THREE.Color(1, 1, 1) }, key: { value: 0.07 }, rim: { value: 0.06 } };
 
 // Éclairage des personnages, comme sur un plateau de tournage : une lumière principale douce (de côté, un peu haute) et un liseré, pour que les visages à la peau noire restent lisibles à l'ombre.
 export function filmLight(m) {
@@ -11,7 +12,7 @@ export function filmLight(m) {
   m.customProgramCacheKey = () => 'film'; return m;
 }
 
-const WEBP = new Set(['asphalt', 'laterite', 'sand', 'pave', 'concrete', 'plaster', 'tin', 'tin2', 'grass', 'palmbark', 'asphalt2', 'laterite2', 'sand2']);
+const WEBP = new Set(['asphalt', 'laterite', 'sand', 'pave', 'concrete', 'plaster', 'tin', 'tin2', 'grass', 'palmbark', 'asphalt2', 'laterite2', 'sand2', 'plage', 'grain']);
 const loader = new THREE.TextureLoader(), cache = {};
 export function ptex(name, srgb) {
   if (!cache[name]) { const t = loader.load(`assets/tex/${name}.${WEBP.has(name.replace(/_[dna]$/, '')) ? 'webp' : 'jpg'}`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; cache[name] = t; }
@@ -19,7 +20,7 @@ export function ptex(name, srgb) {
 }
 export function vtex(name, o = {}) { const k = 'veg/' + name; if (!cache[k]) { const t = loader.load(`assets/veg/${name}.webp`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (o.repeat) t.wrapS = THREE.RepeatWrapping; cache[k] = t; } return cache[k]; }
 
-const NOISE = `
+export const NOISE = `
 float zh(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float zn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(zh(i),zh(i+vec2(1,0)),f.x),mix(zh(i+vec2(0,1)),zh(i+vec2(1,1)),f.x),f.y); }
 float zf(vec2 p){ return zn(p)*.55+zn(p*2.13+3.1)*.3+zn(p*4.31+9.7)*.15; }`;
@@ -62,17 +63,18 @@ export function ground(mat, o = {}) {
 
 // ---------- terre des villes africaines : latérite, sable et herbe mélangés d'après la carte du terrain ----------
 export function terre(mat, w, o = {}) {
-  const u = { ...w.terU, zWet: U.wet, zRain: U.rain, zTime: U.time, map2: { value: ptex('sand_d', true) }, map3: { value: ptex('grass_d', true) } }, HQ = !!o.hq;
+  const u = { ...w.terU, ...w.eauU, zWet: U.wet, zRain: U.rain, zTime: U.time, zEx: U.ex, map2: { value: ptex('sand_d', true) }, map3: { value: ptex('grass_d', true) } }, HQ = !!o.hq;
   return hook(mat, `t:${HQ}`, u, sh => {
-    sh.fragmentShader = sh.fragmentShader.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\nuniform sampler2D zTer,map2,map3; uniform vec4 zTo; uniform float zWet,zRain,zTime,zVert; float zPud,zMix; vec2 zUvB; ${RIPPLE}`)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\nuniform sampler2D zTer,zEau,map2,map3; uniform vec4 zTo,zEo; uniform float zWet,zRain,zTime,zVert,zEx; float zPud,zMix; vec2 zUvB; ${RIPPLE}`)
       .replace('#include <map_fragment>', `
         vec4 zr=texture2D(zTer,(vWP.xz-zTo.xy)*zTo.zw); ${HQ ? `float zB=zf(vWP.xz*.17+5.); zMix=smoothstep(.38,.62,zB); zUvB=mat2(.8,.6,-.6,.8)*vMapUv*.61+.37; float zq=zf(vWP.xz*.55+11.)-.5;
         vec3 z1=mix(texture2D(map,vMapUv).rgb,texture2D(map,zUvB).rgb,zMix), z2=mix(texture2D(map2,vMapUv*.9+.21).rgb,texture2D(map2,zUvB*1.2).rgb,zMix), z3=mix(texture2D(map3,vMapUv*1.35).rgb,texture2D(map3,zUvB*1.7+.5).rgb,zMix);` : `float zq=0.; vec3 z1=texture2D(map,vMapUv).rgb, z2=texture2D(map2,vMapUv*.9+.21).rgb, z3=texture2D(map3,vMapUv*1.35).rgb;`}
         float l1=dot(z1,vec3(.33)), l3=z3.g; z1*=vec3(1.3,1.5,1.72); z2*=vec3(1.62,1.52,1.36); vec3 vf=mix(vec3(2.0,1.95,1.9),vec3(1.0,1.72,1.75),clamp(zVert+(zr.r-.5)*.7+zq*.6,0.,1.)); z3*=vf;
         float ws=smoothstep(.3,.72,zr.g+zq*.35+(l1-.13)*-1.4), wg=smoothstep(.34,.66,zr.r+zq*.4+(l3-.05)*4.);
-        vec3 zc=mix(mix(z1,z2,ws),z3,wg); zc*=mix(.5,1.12,zr.b);
+        float we=texture2D(zEau,(vWP.xz-zEo.xy)*zEo.zw).r+zq*.1; wg=max(wg,smoothstep(.03,.14,we)*smoothstep(.36,.22,we)*.9); vec3 zc=mix(mix(z1,z2,ws),z3,wg); zc=mix(zc,zc*vec3(.4,.38,.34),smoothstep(.16,.44,we)); zc*=mix(.5,1.12,zr.b);
         diffuseColor.rgb*=zc; ${HQ ? 'zPud=smoothstep(.45,.4,zf(vWP.xz*.13+19.)+wg*.12)*zWet;' : 'zPud=0.;'} diffuseColor.rgb*=mix(vec3(1.),vec3(.5,.44,.38),zWet); diffuseColor.rgb*=1.-zPud*.3;`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,mix(.78,.05,zPud),zWet);');
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,mix(.78,.05,zPud),zWet); roughnessFactor=mix(roughnessFactor,.6,smoothstep(.2,.45,we));')
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n { vec3 sp=reflectedLight.directSpecular; float lp=max(sp.r,max(sp.g,sp.b)), kp=zEx*.35; reflectedLight.directSpecular*=kp/(kp+lp); }');
     if (HQ) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace(/texture2D\( normalMap, vNormalMapUv \)/g, 'mix(texture2D(normalMap,vNormalMapUv),texture2D(normalMap,zUvB),zMix)') + `
         { normal=normalize(mix(normal,nonPerturbedNormal,zPud*.96+zWet*.25)); if(zRain>.02&&zPud>.2){ vec2 r=zrip(vWP.xz*2.4,zTime)+zrip(vWP.xz*3.7+4.,zTime+.4); normal=normalize(normal+(viewMatrix*vec4(r.x,0.,r.y,0.)).xyz*.26*zRain*smoothstep(17.,5.,length(vViewPosition))); } }`);
   });
@@ -153,23 +155,6 @@ export function foliageDepth(map, amp) {
   const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: 0.45, side: THREE.DoubleSide });
   m.onBeforeCompile = sh => { Object.assign(sh.uniforms, { zTime: U.time, zWind: U.wind }); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float zTime,zWind;').replace('#include <begin_vertex>', '#include <begin_vertex>' + WIND(amp)); };
   m.customProgramCacheKey = () => 'fd:' + JSON.stringify(amp); return m;
-}
-
-// ---------- Mer : houle, écume du rivage, reflets ----------
-export function seaMat() {
-  const m = new THREE.MeshStandardMaterial({ color: 0x0f4f63, roughness: 0.09, metalness: 0.0, normalMap: ptex('water_n'), transparent: true });
-  m.onBeforeCompile = sh => {
-    bind(sh); Object.assign(sh.uniforms, { zTime: U.time }); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float shore; varying float vS; varying highp vec3 vWP;').replace('#include <project_vertex>', '#include <project_vertex>\n vS=shore; vWP=(modelMatrix*vec4(transformed,1.)).xyz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vS; varying highp vec3 vWP; uniform float zTime; float zFoam;' + NOISE)
-      .replace('#include <map_fragment>', `
-        float n=zf(vWP.xz*.12), n2=zf(vWP.xz*.9+zTime*.25); float d=vS+n*7.-3.; float a=0.;
-        for(int i=0;i<3;i++){ float ph=fract(zTime*.045+float(i)/3.); float c=mix(46.,1.5,ph); float w=d-c; float crest=smoothstep(3.2,0.,abs(w))*smoothstep(0.,.35,ph); a=max(a,crest*step(w,3.2)*(.35+.65*n2)); a=max(a,smoothstep(0.,9.,w)*smoothstep(14.,0.,w)*.55*step(.48,n2)*smoothstep(.2,.9,ph)); }
-        a=max(a,smoothstep(3.5,.3,d+sin(zTime*.5)*1.6)*(.5+.5*n2)); zFoam=clamp(a,0.,1.);
-        vec3 deep=vec3(.006,.055,.085), mid=vec3(.02,.17,.19), sh=vec3(.2,.34,.27); vec3 c=mix(sh,mid,smoothstep(0.,26.,d)); c=mix(c,deep,smoothstep(20.,150.,vS)); diffuseColor.rgb=mix(c,vec3(.93),zFoam); diffuseColor.a=mix(smoothstep(-.5,7.,d)*.55+.4,1.,zFoam)*smoothstep(-2.5,.5,d+sin(zTime*.5)*1.6);`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(roughness,.8,zFoam);')
-      .replace('#include <normal_fragment_maps>', `{ vec2 p=vWP.xz; vec3 a=texture2D(normalMap,p*.055+zTime*vec2(.012,.02)).xyz*2.-1., b=texture2D(normalMap,p*.021-zTime*vec2(.009,.012)).xyz*2.-1., c=texture2D(normalMap,p*.17+zTime*vec2(-.02,.03)).xyz*2.-1.; vec2 s=(a.xy*.5+b.xy*.7+c.xy*.35)*.42; normal=normalize((viewMatrix*vec4(normalize(vec3(s.x,1.,s.y)),0.)).xyz); }`);
-  };
-  m.customProgramCacheKey = () => 'sea'; return m;
 }
 
 // Faisceau de lumière : bords fondus, plus dense près de la source, poussière qui dérive

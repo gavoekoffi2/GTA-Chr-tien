@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { foliage, foliageDepth, ptex, vtex, U } from './surface.js';
 import { plante, feuille, ombreFeuille, COCO } from './plantes.js';
+import { Z } from './shading.js';
 
 const rnd = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 class Geo {
@@ -55,6 +56,25 @@ export function treeKit() {
   return kit;
 }
 
+// ombre des cocotiers sur les téléphones : palmes et tronc couchés au sol, qui tournent avec le soleil (un seul dessin pour toute la ville)
+let _op; function imagePalmes() {
+  if (_op) return _op; const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); let s = 5; const r = () => (s = s * 16807 % 2147483647) / 2147483647; g.translate(128, 128); g.lineCap = 'round'; g.strokeStyle = '#fff';
+  for (let k = 0; k < 22; k++) { const a = k / 22 * 6.283 + r() * 0.22, L = 84 + r() * 40, w = (r() - 0.5) * 0.5; let x = 0, y = 0, b = a; for (let i = 0; i < 30; i++) { const t = i / 29, l = 19 * Math.pow(Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.86)), 0.7) + 2, X = x + Math.cos(b) * L / 30, Y = y + Math.sin(b) * L / 30; g.globalAlpha = 0.9; g.lineWidth = 2.6 - t * 1.6; g.beginPath(); g.moveTo(x, y); g.lineTo(X, Y); g.stroke(); if (i > 3) { g.globalAlpha = 0.75; g.lineWidth = 1.5; for (const q of [-1, 1]) { const o = b + q * (1.05 - t * 0.45) + (r() - 0.5) * 0.15; g.beginPath(); g.moveTo(X, Y); g.lineTo(X + Math.cos(o) * l, Y + Math.sin(o) * l); g.stroke(); } } x = X; y = Y; b += w / 30; } }
+  g.globalAlpha = 0.95; g.fillStyle = '#fff'; g.beginPath(); g.arc(0, 0, 9, 0, 7); g.fill(); const t = _op = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
+}
+function ombresPalmes(w, T) {
+  const P = w.inst.palm, n = P.length, H = [[9.2, 1.1], [12.4, 2.7], [6, 0.35]], A = new Float32Array(n * 4), B = new Float32Array(n * 4), g = new THREE.InstancedBufferGeometry(); // A : pied (x, z), largeur de la couronne, rotation ; B : centre de la couronne (x, y, z)
+  P.forEach((p, i) => { const v = Math.abs(Math.floor(p[0] / T) * 7 + Math.floor(p[2] / T) * 13) % 3, s = p[3] || 1, a = p[4] || 0; A.set([p[0], p[2], 4.5 * s, i * 2.4], i * 4); B.set([p[0] + Math.cos(a) * H[v][1] * s, (p[1] || 0) + H[v][0] * s * 0.98, p[2] - Math.sin(a) * H[v][1] * s, 0], i * 4); });
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0, 1, -1, 1, 0, -1, 1, 1, 1, 1, 0, 1, 1, 1], 3)); g.setIndex([0, 1, 2, 2, 1, 3, 4, 5, 6, 6, 5, 7]); g.setAttribute('iA', new THREE.InstancedBufferAttribute(A, 4)); g.setAttribute('iB', new THREE.InstancedBufferAttribute(B, 4)); g.instanceCount = n;
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, uniforms: { t: { value: imagePalmes() }, zSun: U.sun, zSunC: U.sunC, omb: U.omb, zT1: Z.zT1, zOrg: Z.zOrg, ex: U.ex },
+    vertexShader: `attribute vec4 iA,iB; uniform vec3 zSun; varying vec3 vU; varying highp vec3 vW; void main(){ vec2 s=-zSun.xz/max(zSun.y,.16), c=iB.xz+s*iB.y, q; float d=distance(cameraPosition.xz,iA.xy); vec2 l=normalize(s+1e-4), p=vec2(-l.y,l.x);
+      if(position.y<.5){ float R=iA.z; q=c+l*position.z*R*(1.+.18*length(s))+p*position.x*R; float k=cos(iA.w), z=sin(iA.w); vec2 o=position.xz; vec2 r=mat2(k,z,-z,k)*(l*o.y+p*o.x); vU=vec3(r*.5+.5,0.); }
+      else { vec2 a=c-iA.xy; float L=length(a)+1e-3; a/=L; vec2 b=vec2(-a.y,a.x); q=iA.xy+a*L*position.z+b*position.x*.2; vU=vec3(position.x,position.z,1.); }
+      vW=vec3(q.x,.05,q.y); gl_Position=d>210.?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*vec4(vW,1.); }`,
+    fragmentShader: `uniform sampler2D t,zT1; uniform vec3 zSunC,omb; uniform vec4 zOrg; uniform float ex; varying vec3 vU; varying highp vec3 vW; void main(){ float a=vU.z<.5?texture2D(t,vU.xy).r:.85*(1.-abs(vU.x)); float h=texture2D(zT1,(vW.xz-zOrg.xy)*zOrg.zw).r; a*=1.-smoothstep(.2,1.4,h); if(omb.z>0.) a*=smoothstep(omb.z*.8,omb.z,distance(vW.xz,omb.xy)); a*=smoothstep(210.,150.,distance(vW,cameraPosition))*.62*smoothstep(0.,.05,dot(zSunC,vec3(.3))); if(a<.01) discard; gl_FragColor=vec4(vec3(.012,.016,.026)*ex*2.,a); }` });
+  const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = -1; return o;
+}
+
 // plantation par dalles : géométrie détaillée près du joueur, légère au loin
 export class Forest {
   constructor(w) {
@@ -64,7 +84,7 @@ export class Forest {
     const col = new THREE.Color();
     for (const t of map.values()) { const S = K[t.kind], lod = this.near ? 'far' : 'far', mk = (g, m) => { const im = new THREE.InstancedMesh(g, m, t.l.length); im.receiveShadow = true; im.castShadow = true; t.l.forEach((it, i) => { d.position.set(it[0], it[1], it[2]); d.rotation.set(0, it[4] || 0, 0); const s = it[3] || 1; d.scale.set(s, s * (0.92 + (i % 5) * 0.045), s); d.updateMatrix(); im.setMatrixAt(i, d.matrix); }); im.computeBoundingSphere(); w.group.add(im); return im; };
       t.wood = mk(S[lod][t.v].wood, S.wood); t.leaf = mk(S[lod][t.v].leaf, S.leafFar || S.leaf); t.leaf.customDepthMaterial = S.depthFar || S.depth; t.l.forEach((it, i) => t.leaf.setColorAt(i, col.setHSL(0.24 + (i % 7) * 0.008, 0.1, 0.78 + (i % 4) * 0.07))); t.S = S; t.lod = 'far'; this.tiles.push(t); }
-    this.cut = far; this.n = 0;
+    this.cut = far; this.n = 0; if (w.q !== 'high' && w.inst.palm.length) w.group.add(ombresPalmes(w, T));
   }
   update(x, z) { if (this.n++ % 12 && Math.hypot(x - this.px, z - this.pz) < 6) return; this.px = x; this.pz = z; for (const t of this.tiles) { const dd = Math.max(Math.abs(t.x - x), Math.abs(t.z - z)) - 65, l = t.S.mid ? (dd < this.coco[0] ? 'near' : dd < this.coco[1] ? 'mid' : 'far') : dd < this.near ? 'near' : 'far'; if (l !== t.lod) { t.lod = l; t.wood.geometry = t.S[l][t.v].wood; t.leaf.geometry = t.S[l][t.v].leaf; if (t.S.mid) { const f = l === 'far'; t.leaf.material = f ? t.S.leafFar : t.S.leaf; t.leaf.customDepthMaterial = f ? t.S.depthFar : t.S.depth; } } const v = dd < this.cut; t.wood.visible = t.leaf.visible = v; } }
 }

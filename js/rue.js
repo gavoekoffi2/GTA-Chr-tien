@@ -7,6 +7,7 @@ import { U } from './surface.js';
 import { waxCanvas } from './characters.js';
 
 let K = null, attente = null, MAT = null;
+export const objet = k => K && K[k];
 export const loadRue = () => attente || (attente = Promise.all([lire('assets/rue/objets.zv', true).then(k => (K = k)), new Promise(ok => { const i = new Image(); i.onload = () => { MAT = i; ok(); }; i.onerror = ok; i.src = 'assets/rue/matieres.webp'; }), document.fonts ? document.fonts.load('40px ZionTitle').catch(() => 0) : 0]));
 
 // ---------- enseignes peintes à la main ----------
@@ -90,8 +91,11 @@ export const GENS = {
 const PETIT = /^(tomate|orange|oignon|avocat|mangue|coco|piment|ananas|plantain|igname|cereale|pain|pasteque|pagne|feuilles|chaise|pan\d|banc|poubelle)$/, THEMES = [['tomate', 'tomate', 'oignon', 'piment', 'tomate'], ['orange', 'mangue', 'orange', 'avocat', 'mangue'], ['ananas', 'pasteque', 'coco', 'ananas', 'orange'], ['igname', 'igname', 'plantain', 'igname', 'plantain'], ['cereale', 'cereale', 'oignon', 'cereale', 'piment'], ['pagne'], ['pain', 'pain', 'orange', 'pain', 'avocat'], ['feuilles', 'tomate', 'feuilles', 'piment', 'oignon'], ['plantain', 'avocat', 'plantain', 'mangue', 'pasteque']];
 const hs = (a, b) => { const v = Math.abs(Math.sin(a * 12.9898 + b * 78.233) * 43758.5453); return v - Math.floor(v); };
 
+export const matiereLoin = w => { const m = matiere(planche(!!w.cfg.en, !w.afr, w.q === 'high' ? 2 : 1), 'loin'), f = m.onBeforeCompile; m.defines.ZMER = ''; m.onBeforeCompile = sh => { f(sh); sh.vertexShader = sh.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>\n vZw/=length(instanceMatrix[0].xyz);'); }; return m; }; // rapproché et réduit d'autant : même image, brume de la vraie distance
+export const matiereRue = w => w.rue.mat || (w.rue.mat = matiere(planche(!!w.cfg.en, !w.afr, w.q === 'high' ? 2 : 1), 'lot'));
+
 export class Rue {
-  constructor(w) { this.w = w; this.L = []; this.last = [1e9, 1e9]; this.postes = []; this.bateaux = []; }
+  constructor(w) { this.w = w; this.cq = []; this.L = []; this.last = [1e9, 1e9]; this.postes = []; this.bateaux = []; }
   // pose un objet ; les commerces s'inscrivent aussi pour recevoir vendeurs et clients
   add(k, x, z, h, o = {}) {
     this.L.push([k, x, o.y || 0, z, h, o.s || 1, o.c]); const e = EMPRISE[k], G = GENS[o.gens || k] || GENS[k.replace(/^kios\d$/, 'kiosque').replace(/^etal.$/, 'etal')];
@@ -110,17 +114,18 @@ export class Rue {
   build() {
     const w = this.w, q = w.q, low = q === 'low', noms = [...new Set(this.L.map(l => l[0]))].filter(k => K[k + '0']); this.R = q === 'high' ? [36, 105, 320] : low ? [12, 46, 170] : [24, 72, 230]; if (!noms.length) return;
     let nv = 0, ni = 0; const G = {}; for (const k of noms) for (const n of [0, 1]) { nv += K[k + n].attributes.position.count; ni += K[k + n].index.count; }
-    const L = this.L = this.L.filter(l => K[l[0] + '0'] && l[0] !== 'pirogue'), b = this.lot = new THREE.BatchedMesh(L.length, nv, ni, matiere(planche(!!w.cfg.en, !w.afr, q === 'high' ? 2 : 1), 'lot')); b.frustumCulled = false; b.sortObjects = false; b.castShadow = !low; b.receiveShadow = true;
+    const L = this.L = this.L.filter(l => K[l[0] + '0'] && l[0] !== 'pirogue'), b = this.lot = new THREE.BatchedMesh(L.length, nv, ni, matiereRue(w)); b.frustumCulled = false; b.sortObjects = false; b.castShadow = !low; b.receiveShadow = true;
     for (const k of noms) if (k !== 'pirogue') G[k] = [b.addGeometry(K[k + '0']), b.addGeometry(K[k + '1'])]; const d = new THREE.Object3D(), c = new THREE.Color(); d.rotation.order = 'YXZ';
     L.forEach((l, i) => { const id = b.addInstance(G[l[0]][1]); d.position.set(l[1], w.groundY(l[1], l[3]) + l[2], l[3]); d.rotation.y = l[4]; d.scale.setScalar(l[5]); d.updateMatrix(); b.setMatrixAt(id, d.matrix); b.setColorAt(id, c.set(l[6] || '#ffffff')); b.setVisibleAt(id, false); L[i] = { id, x: l[1], z: l[3], g: G[l[0]], p: PETIT.test(l[0]) ? 1 : 0, v: -1 }; }); w.group.add(b);
     // pirogues : coques peintes à part, quatre modèles
-    if (K.pirogue0 && this.bateaux.length) { const n = q === 'high' ? '0' : low ? '1' : '0'; for (let k = 0; k < 4; k++) { const l = this.bateaux.filter((_, i) => i % 4 === k); if (!l.length) continue; const im = new THREE.InstancedMesh(K['pirogue' + n], matiere(coque(k, w.cfg.en), 'coque'), l.length); im.castShadow = !low; im.receiveShadow = true; l.forEach((e, i) => { d.position.set(e[0], e[1], e[2]); d.rotation.set(e[4] || 0, e[3], e[5] || 0); d.scale.setScalar(e[6] || 1); d.updateMatrix(); im.setMatrixAt(i, d.matrix); }); im.computeBoundingSphere(); w.group.add(im); } }
+    if (K.pirogue0 && this.bateaux.length) { const n = q === 'high' ? '0' : low ? '1' : '0'; for (let k = 0; k < 4; k++) { const l = this.bateaux.filter((_, i) => i % 4 === k); if (!l.length) continue; const im = new THREE.InstancedMesh(K['pirogue' + n], this.coque(k), l.length); im.castShadow = !low; im.receiveShadow = true; l.forEach((e, i) => { d.position.set(e[0], e[1], e[2]); d.rotation.set(e[4] || 0, e[3], e[5] || 0); d.scale.setScalar(e[6] || 1); d.updateMatrix(); im.setMatrixAt(i, d.matrix); }); im.computeBoundingSphere(); w.group.add(im); } }
   }
   // choisit le modèle fin ou léger selon la distance
   update(x, z, force) {
     const b = this.lot; if (!b || (!force && Math.abs(x - this.last[0]) + Math.abs(z - this.last[1]) < 5)) return; this.last = [x, z]; const [A, B, C] = this.R, a2 = A * A, b2 = B * B, c2 = C * C;
     for (const l of this.L) { const d = (l.x - x) ** 2 + (l.z - z) ** 2, v = d < a2 ? 0 : d < (l.p ? b2 : c2) ? 1 : -1; if (v === l.v) continue; if (v < 0) b.setVisibleAt(l.id, false); else { b.setGeometryIdAt(l.id, l.g[v]); if (l.v < 0) b.setVisibleAt(l.id, true); } l.v = v; }
   }
+  coque(k) { return this.cq[k] || (this.cq[k] = matiere(coque(k, this.w.cfg.en), 'coque')); }
   nuit(n) { NUIT.value = n; }
   dispose() { if (this.lot) { this.lot.dispose(); this.lot = null; } this.L = []; }
 }

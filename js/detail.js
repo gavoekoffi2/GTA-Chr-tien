@@ -100,7 +100,7 @@ export class Detail {
   floor(i, j) {
     const w = this.w, r = mulberry(i * 7919 + j * 104729 + 17), n = 46 * this.k | 0, afr = !w.cfg.style, B = w.bounds;
     for (let k = 0; k < n; k++) {
-      const x = (i + r()) * CS, z = (j + r()) * CS, q = r(), q2 = r(), a = r() * 6.283; if (x < B.x0 || x > B.x1 || z < B.z0 || z > B.z1) continue; const beach = w.shore && z > w.shoreZ(x) - 74; if (w.shore && z > w.shoreZ(x) - 16) continue;
+      const x = (i + r()) * CS, z = (j + r()) * CS, q = r(), q2 = r(), a = r() * 6.283; if (x < B.x0 || x > B.x1 || z < B.z0 || z > B.z1) continue; const beach = w.shore && z > w.shoreZ(x) - 74; if (w.shore && z > w.shoreZ(x) - 25) continue;
       const road = w.onRoad(x, z);
       if (road) { if (road.cls <= 3 && road.paved && k % 5 === 0) { const t = q < 0.36 ? 'd0' : q < 0.72 ? 'd1' : q < 0.92 ? 'd2' : 'd3', s = t === 'd3' ? 0.75 : t === 'd2' ? 0.9 + q2 * 0.8 : 1 + q2 * 1.8; this.put(t, x, 0.056, z, a, s, 1, s, 0xffffff); } else if (k % 9 === 0 && q < 0.5) this.put('leaf', x, 0.06, z, a, 0.1, 0.06, 0.05, 0x8a6a35); continue; }
       if (w.inside(x, z)) continue; const wallD = w.segDist(x, z, 1.4), green = w.inGreen && w.inGreen(x, z);

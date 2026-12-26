@@ -129,7 +129,13 @@ export class Cinema {
   }
 
   // ---------- caméra ----------
-  update(dt) { // renvoie true si la caméra est prise en charge ici
+  update(dt) { const r = this.prise(dt); this.nettete(dt); return r; } // renvoie true si la caméra est prise en charge ici
+  nettete(dt) { // mise au point : le visage de celui qui parle reste net, le reste se fond
+    const f = this.G.fx, c = this.G.cam, P = this.G.player && this.G.player.pos; if (!f || !P) return; const pl = this.shot && this.shot.list[this.shot.i], vu = Math.hypot(c.position.x - P.x, c.position.y - P.y - 1.35, c.position.z - P.z); let d = 0, k = 0;
+    if (this.dlg && !this.dlg.veh && this.dlg.look) { d = c.position.distanceTo(this.dlg.look); k = 1; } else if (this.photo) { d = vu; k = 0.5; } else if (this.prT != null) { d = vu; k = 0.9; } else if (pl && pl.foc) { d = pl.foc === true ? vu : pl.foc(c); k = pl.dof || 0.8; }
+    if (k) f.foc = f.dof < 0.05 || Math.abs(d - f.foc) > 2 ? d : f.foc + (d - f.foc) * Math.min(1, dt * 6); f.dof += (k - f.dof) * Math.min(1, dt * 6); if (!k && f.dof < 0.02) f.dof = 0;
+  }
+  prise(dt) {
     const G = this.G, c = G.cam; if (!this.f0) this.f0 = c.fov; // focale : plus longue en dialogue, plus large avec la vitesse
     const v0 = G.player && G.player.vehicle, tf = this.dlg && !this.dlg.veh ? this.f0 * 0.64 : this.f0 + (this.active || !v0 ? 0 : clamp((Math.abs(v0.speed) - 7) * 0.8, 0, 13)), cut = this.dlg && !this.dlg.veh || this.shot || c.fov < this.f0 - 0.5; if (!this.photo && Math.abs(tf - c.fov) > 0.05) { c.fov = cut ? tf : c.fov + (tf - c.fov) * Math.min(1, dt * 2.4); c.updateProjectionMatrix(); }
     if (this.photo) { const p = this.photo, P = G.player.pos, cp = Math.cos(p.pitch), h = P.y + p.h; let dd = p.dist; for (let s = 0.6; s <= p.dist; s += 0.5) if (h + Math.sin(p.pitch) * s < 12 && !G.world.free(P.x + Math.sin(p.yaw) * cp * s, P.z + Math.cos(p.yaw) * cp * s, 0.2)) { dd = Math.max(1, s - 0.4); break; } c.position.set(P.x + Math.sin(p.yaw) * cp * dd, Math.max(0.3, h + Math.sin(p.pitch) * dd), P.z + Math.cos(p.yaw) * cp * dd); c.lookAt(P.x, h, P.z); return true; }
