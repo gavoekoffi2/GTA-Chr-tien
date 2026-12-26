@@ -43,6 +43,7 @@ export class Input {
   clear() { this.pressed = {}; this.look.dx = this.look.dy = 0; }
 }
 
+const _vu = new THREE.Vector3();
 export class Player {
   constructor(scene, camera, world) {
     this.scene = scene; this.cam = camera; this.world = world; this.pos = new THREE.Vector3(); this.heading = 0; this.ch = null;
@@ -54,9 +55,10 @@ export class Player {
   enter(v, passenger = false) { this.vehicle = v; v.b.hero = true; this.ch.root.visible = true; this.passenger = passenger; if (!passenger) v.rider = this; this.override = null; v.seat(this.ch, passenger ? 1 : 0, !passenger); }
   exit() {
     const v = this.vehicle; if (!v) return; this.vehicle = null; if (v.rider === this) v.rider = null; if (!this.passenger) v.halt(); v.b.hero = false; this.passenger = false;
-    const ch = this.ch; ch.pose = null; this.scene.add(ch.root); ch.root.visible = true;
+    const ch = this.ch; ch.pose = null; this.scene.add(ch.root); ch.root.visible = true; this.fige = this.tenu = false;
     const sx = Math.cos(v.heading), sz = -Math.sin(v.heading); let p = null;
-    for (const s of [1, -1]) { const x = v.pos.x + sx * (v.radius + 0.9) * s, z = v.pos.z + sz * (v.radius + 0.9) * s; if (this.world.free(x, z, 0.4)) { p = { x, z }; break; } }
+    if (v.mer) p = this.world.freeNear(v.pos.x, this.world.shoreZ(v.pos.x) - 4, 0.5); // depuis la mer : on se retrouve sur le sable
+    else for (const s of [1, -1]) { const x = v.pos.x + sx * (v.radius + 0.9) * s, z = v.pos.z + sz * (v.radius + 0.9) * s; if (this.world.free(x, z, 0.4)) { p = { x, z }; break; } }
     if (!p) p = this.world.freeNear(v.pos.x, v.pos.z, 0.5);
     this.pos.set(p.x, this.world.groundY(p.x, p.z), p.z); this.heading = v.heading; ch.root.position.copy(this.pos); ch.root.rotation.set(0, this.heading, 0); ch.currentName = null; ch.play('idle_neutral_01', 0);
   }
@@ -68,7 +70,7 @@ export class Player {
       const v = this.vehicle;
       if (!this.passenger) {
         let stop = false; const sh = Math.sin(v.heading), chh = Math.cos(v.heading);
-        for (const o of obstacles) { const dx = o.x - v.pos.x, dz = o.z - v.pos.z, al = dx * sh + dz * chh; if (al > 0 && al < 3 + v.speed * 0.7 && Math.abs(dx * chh - dz * sh) < 1.4) { stop = true; this.pedBrake = true; break; } }
+        if (!v.mer) for (const o of obstacles) { const dx = o.x - v.pos.x, dz = o.z - v.pos.z, al = dx * sh + dz * chh; if (al > 0 && al < 3 + v.speed * 0.7 && Math.abs(dx * chh - dz * sh) < 1.4) { stop = true; this.pedBrake = true; break; } }
         v.drive(dt, { x: mv.x, y: stop && v.speed > 0 ? -1 : mv.y, hand: !frozen && mv.hand }, w, vehicles); if (stop && v.speed > 0) v.speed = Math.max(0, v.speed - 22 * dt); if (v.imp > 1.6) this.shake = Math.min(1, (this.shake || 0) + v.imp * 0.09);
       }
       this.pos.copy(v.pos); this.heading = v.heading; this.speed = v.speed;
@@ -82,19 +84,19 @@ export class Player {
         for (const v of vehicles) pushFrom(this.pos, v, 0.3);
         let d = Math.atan2(dx, dz) - this.heading; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; this.heading += d * Math.min(1, dt * 11);
         this.ch.play(run && l > 0.5 ? 'run_neutral' : 'walk_neutral', 0.18, run ? 1.75 : Math.max(0.8, sp / 1.4)); this.speed = sp; this.running = run && l > 0.5;
-      } else { this.speed = 0; this.running = false; this.ch.play(this.override || 'idle_neutral_01', 0.25); }
-      this.pos.y = w.groundY(this.pos.x, this.pos.z);
-      this.ch.root.position.copy(this.pos); this.ch.root.rotation.y = this.heading;
+      } else { this.speed = 0; this.running = false; if (!this.tenu) this.ch.play(this.override || 'idle_neutral_01', 0.25, (this.override && this.overV) || 1); }
+      if (this.tenu) this.pos.copy(this.ch.root.position); else { this.pos.y = w.groundY(this.pos.x, this.pos.z); this.ch.root.position.copy(this.pos); this.ch.root.rotation.y = this.heading; }
     }
+    if (!this.vehicle && !this.tenu && !frozen && this.ch.vis) this.ch.vis.regarde(_vu.set(this.pos.x - Math.sin(this.yaw) * 9, this.pos.y + 1.6 - Math.sin(this.pitch - 0.24) * 5, this.pos.z - Math.cos(this.yaw) * 9), 0.2); // la tête suit la caméra
     this.ch.update(dt);
     // caméra
     const inV = !!this.vehicle, dist = this.dist * (inV ? (this.vehicle.model.cam || (this.vehicle.isMoto ? 1.12 : 1.5)) + Math.min(0.22, Math.abs(this.vehicle.speed) * 0.009) : 1), th = inV ? (this.vehicle.model.eye || (this.vehicle.isMoto ? 1.5 : 1.45)) : 1.45;
-    const tx = this.pos.x, ty = this.pos.y + th, tz = this.pos.z, cp = Math.cos(this.pitch), ox = Math.sin(this.yaw) * cp, oy = Math.sin(this.pitch), oz = Math.cos(this.yaw) * cp;
-    let dd = dist; for (let s = 0.6; s <= dist; s += 0.5) { const y = ty + oy * s; if (y < 14 && !w.free(tx + ox * s, tz + oz * s, 0.25)) { dd = Math.max(0.5, s - 0.45); break; } }
-    const want = new THREE.Vector3(tx + ox * dd, Math.max(0.35, ty + oy * dd), tz + oz * dd);
+    const mer = inV && this.vehicle.mer, eau = w.shore && this.pos.z > w.shoreZ(this.pos.x) - 40 ? w.eau : null, tx = this.pos.x, ty = (mer ? this.vehicle.yc : this.tenu ? this.sol : (this.sol = this.pos.y)) + th, tz = this.pos.z, cp = Math.cos(this.pitch), ox = Math.sin(this.yaw) * cp, oy = Math.sin(this.pitch), oz = Math.cos(this.yaw) * cp;
+    let dd = dist; if (!mer) for (let s = 0.6; s <= dist; s += 0.5) { const y = ty + oy * s; if (y < 14 && !w.free(tx + ox * s, tz + oz * s, 0.25, true)) { dd = Math.max(0.5, s - 0.45); break; } }
+    const want = new THREE.Vector3(tx + ox * dd, ty + oy * dd, tz + oz * dd); want.y = Math.max(want.y, eau ? Math.max(w.groundY(want.x, want.z) + 0.35, eau.h(want.x, want.z) + (mer ? 0.75 : 0.45)) : 0.35);
     if (this.first) { this.camPos.copy(want); this.first = false; } else this.camPos.lerp(want, Math.min(1, dt * 12));
     this.cam.position.copy(this.camPos); if (inV) { const k = Math.min(1, dt * 5), a = Math.min(2.2, Math.max(0, this.vehicle.speed) * 0.09); this.ahead = (this.ahead || 0) + (a - (this.ahead || 0)) * k; } else this.ahead = 0;
     if (this.shake > 0.01) { this.shake *= Math.exp(-dt * 6); const q = this.shake * 0.16, t = performance.now() * 0.045; this.cam.position.x += Math.sin(t * 1.3) * q; this.cam.position.y += Math.sin(t * 1.9 + 1) * q; }
-    this.cam.lookAt(tx + Math.sin(this.heading) * this.ahead, ty, tz + Math.cos(this.heading) * this.ahead);
+    this.cam.lookAt(tx + Math.sin(this.heading) * this.ahead, ty, tz + Math.cos(this.heading) * this.ahead); if (mer) this.cam.rotateZ(this.vehicle.rl * 0.3 * Math.cos(this.yaw - this.heading)); // l'horizon penche avec la pirogue
   }
 }

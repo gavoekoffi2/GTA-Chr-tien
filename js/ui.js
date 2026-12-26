@@ -42,13 +42,13 @@ export const ui = {
   advance() { if (this._advance) { const f = this._advance; this._advance = null; f(); return true; } return false; },
 
   toast(text, gold = false, ms = 3800) {
-    const d = document.createElement('div'); d.className = 'toast' + (gold ? ' gold' : ''); d.textContent = text; $('toasts').appendChild(d);
+    const d = document.createElement('div'); d.className = 'toast' + (gold ? ' gold' : ''); d.textContent = typo(text); $('toasts').appendChild(d);
     while ($('toasts').children.length > 3) $('toasts').firstChild.remove();
     setTimeout(() => d.remove(), ms);
   },
   setObjective(text, title) {
     const o = $('objective'); if (!text) { o.classList.add('hidden'); return; }
-    o.classList.remove('hidden'); o.innerHTML = `<b></b><span></span>`; o.firstChild.textContent = title || T('objective'); o.lastChild.textContent = text;
+    o.classList.remove('hidden'); o.innerHTML = `<b></b><span></span>`; o.firstChild.textContent = title || T('objective'); o.lastChild.textContent = typo(text);
   },
   setPrompt(text, key = 'E') {
     const p = $('prompt'); if (!text) { p.classList.add('hidden'); return; }
@@ -57,12 +57,16 @@ export const ui = {
   fade(on) { $('fade').classList.toggle('on', on); return new Promise(r => setTimeout(r, 650)); },
 
   // --- Dialogues ---
-  say(who, text) {
-    if (this.onTalk) this.onTalk(who, true);
+  // un seul dialogue à la fois : si deux scènes parlent en même temps, la seconde attend son tour (sinon elles se bloquent)
+  async parole(f) { while (this.cours) await this.cours; const p = this.cours = f(); try { return await p; } finally { if (this.cours === p) this.cours = null; } },
+  say(who, text) { return this.parole(() => this.dit(who, text)); },
+  choose(who, prompt, options) { return this.parole(() => this.choix(who, prompt, options)); },
+  dit(who, text) {
+    if (this.onTalk) this.onTalk(who, true, text);
     this.busy++; this.show('dialog'); $('dlg-who').textContent = who || ''; $('dlg-choices').innerHTML = ''; $('dlg-next').classList.remove('hidden');
     const el = $('dlg-text'); el.textContent = '';
     return new Promise(res => {
-      let i = 0, done = false; const full = text;
+      let i = 0, done = false; const full = typo(text);
       const tick = setInterval(() => { i += 2; el.textContent = full.slice(0, i); if (i >= full.length) { clearInterval(tick); done = true; } }, 16);
       const adv = () => {
         if (!done) { clearInterval(tick); el.textContent = full; done = true; this._advance = adv; return; }
@@ -71,12 +75,12 @@ export const ui = {
       this._advance = adv;
     });
   },
-  choose(who, prompt, options) {
-    if (this.onTalk) this.onTalk(who, true);
-    this.busy++; this.show('dialog'); $('dlg-who').textContent = who || ''; $('dlg-text').textContent = prompt; $('dlg-next').classList.add('hidden'); this._advance = null;
+  choix(who, prompt, options) {
+    if (this.onTalk) this.onTalk(who, true, prompt);
+    this.busy++; this.show('dialog'); $('dlg-who').textContent = who || ''; $('dlg-text').textContent = typo(prompt); $('dlg-next').classList.add('hidden'); this._advance = null;
     const box = $('dlg-choices'); box.innerHTML = '';
     return new Promise(res => {
-      options.forEach((o, i) => { const b = document.createElement('button'); b.textContent = o; b.onclick = () => { this.busy--; this.show('dialog', false); if (this.onTalk) this.onTalk(who, false); res(i); }; box.appendChild(b); });
+      options.forEach((o, i) => { const b = document.createElement('button'); b.textContent = typo(o); b.onclick = () => { this.busy--; this.show('dialog', false); if (this.onTalk) this.onTalk(who, false); res(i); }; box.appendChild(b); });
     });
   },
 
@@ -168,4 +172,6 @@ export const ui = {
   },
 };
 export const money = n => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f') + ' F';
-export function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+// typographie française : un signe ne passe jamais seul à la ligne
+export const typo = s => String(s).replace(/« /g, '«\u00a0').replace(/ ([»?!:;%€])/g, '\u00a0$1').replace(/(\d) (?=\d{3}(?!\d)|(?:F|kg|km|m|s|h|min)\b)/g, '$1\u00a0');
+export function esc(s) { return typo(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }

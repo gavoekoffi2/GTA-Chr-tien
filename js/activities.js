@@ -12,7 +12,7 @@ import { pulse } from './pulse.js';
 import { rng32 } from './world.js';
 import { buildCar, buildMoto } from './cars.js';
 
-const STOP = { stop: true };
+export const STOP = { stop: true };
 const D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const tm = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const T = {
@@ -45,8 +45,9 @@ let banner = null;
 export function showBanner(title, sub, gold = true, ms = 3200) {
   if (!banner) { banner = document.createElement('div'); banner.id = 'banner'; document.body.appendChild(banner); }
   banner.className = gold ? 'gold' : 'red'; banner.innerHTML = `<b>${esc(title)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}`; banner.classList.add('show');
-  clearTimeout(showBanner.t); showBanner.t = setTimeout(() => banner.classList.remove('show'), ms);
+  showBanner.fin = performance.now() + ms; clearTimeout(showBanner.t); showBanner.t = setTimeout(() => banner.classList.remove('show'), ms);
 }
+showBanner.cache = () => { if (banner) banner.classList.remove('show'); clearTimeout(showBanner.t); showBanner.fin = 0; };
 
 // ---------- surcouche des mini-jeux ----------
 function overlay() { const el = document.createElement('div'); el.id = 'mini'; el.innerHTML = '<canvas></canvas><div class="mini-top"></div>'; document.body.appendChild(el); const cv = el.querySelector('canvas'); const fit = () => { cv.width = innerWidth * Math.min(2, devicePixelRatio || 1); cv.height = innerHeight * Math.min(2, devicePixelRatio || 1); }; fit(); addEventListener('resize', fit); return { el, cv, g: cv.getContext('2d'), top: el.querySelector('.mini-top'), close() { removeEventListener('resize', fit); el.remove(); } }; }
@@ -81,7 +82,7 @@ export class Activities {
   setup() {
     const w = this.world, G = this.G; S.records = S.records || {};
     for (const a of ACTS.concat(Activities.EPICS || [])) {
-      const p = w.pois[a.at]; if (!p || (a.city && a.city !== w.id)) continue; let f; for (const al of [16, 30, 4, 46, 60]) { const s = w.roadside(p.x + (al > 40 ? 40 : 0), p.z, al, -2.2); f = w.freeNear(s.x, s.z, 0.8); if (!this.spots.some(q => D(q, f) < 8)) break; }
+      const p = w.pois[a.at]; if (!p || (a.city && a.city !== w.id)) continue; let f = a.pos ? a.pos(w) : null; if (!f) for (const al of [16, 30, 4, 46, 60]) { const s = w.roadside(p.x + (al > 40 ? 40 : 0), p.z, al, -2.2); f = w.freeNear(s.x, s.z, 0.8); if (!this.spots.some(q => D(q, f) < 8)) break; }
       const mk = makeMarker(new THREE.Color(a.color).getHex()); mk.position.set(f.x, 0, f.z); const ic = makeIcon(a.icon, a.color); ic.position.y = 5.4; mk.add(ic); G.scene.add(mk);
       this.spots.push({ a, x: f.x, z: f.z, mk, ic });
     }
@@ -92,10 +93,10 @@ export class Activities {
   until(fn) { return new Promise((res, rej) => this.waiters.push({ fn, res, rej })); }
   sleep(s) { let e = 0; return this.until(dt => (e += dt) >= s); }
   chk() { if (this.stopping) throw STOP; }
-  stop(silent) { if (!this.active) return; this.stopping = true; this.silent = silent; const w = this.waiters; this.waiters = []; for (const x of w) x.rej(STOP); }
+  stop(silent) { if (!this.active) return; this.stopping = true; this.silent = silent; if (this.G.mer) this.G.mer.annule(); const w = this.waiters; this.waiters = []; for (const x of w) x.rej(STOP); }
 
   record(id, val, lowerBetter) { const r = S.records[id]; if (r === undefined || (lowerBetter ? val < r : val > r)) { S.records[id] = val; return true; } return false; }
-  recText(a) { const r = S.records[a.id]; if (r === undefined) return t('none'); return a.rec === 'time' ? tm(r) : String(r); }
+  recText(a) { const r = S.records[a.id]; if (r === undefined) return t('none'); return a.rec === 'time' ? tm(r) : a.rec === 'kg' ? r + ' kg' : String(r); }
 
   async open(spot) {
     const a = spot.a, G = this.G, lk = a.lock && a.lock(G); if (lk) { await ui.modal(`<div class="badge" style="font-size:54px">${a.icon}</div><h2>${esc(L(a.name))}</h2><p>${esc(L(a.desc))}</p><p style="color:#f5c542">🔒 ${esc(L(lk))}</p>`, [t('later')]); return; }

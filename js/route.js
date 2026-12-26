@@ -45,7 +45,7 @@ export class Route {
   // école, hôpital, marché : on lève le pied
   zone(v) { const w = this.G.world; let z = null; for (const k of ['school', 'hospital', 'orphanage', 'market']) { const p = w.pois[k]; if (p && D(p, v.pos) < 75) { z = k; break; } } this.lim = z ? 30 : 0; this.trop = z && Math.abs(v.speed) > 10.2; if (z && z !== this.lz) { this.lz = z; this.pire = 0; } if (z) this.pire = Math.max(this.pire || 0, Math.abs(v.speed)); if (!z && this.lz) { if (this.pire < 10.2 && this.pire > 3) { S.route.d += 100; ui.toast(L(['🟢 Zone 30 respectée : les enfants sont en sécurité.', '🟢 30 zone respected: the children are safe.']), true, 3200); } this.lz = null; } }
   update(dt, playing) {
-    const G = this.G, pl = G.player, v = pl.vehicle && !pl.passenger ? pl.vehicle : null, wet = G.weather.wet || 0, cam = G.cam; this.t -= dt; const film = !playing;
+    const G = this.G, pl = G.player, v = pl.vehicle && !pl.passenger && !pl.vehicle.mer ? pl.vehicle : null, wet = G.weather.wet || 0, cam = G.cam; this.t -= dt; const film = !playing;
     if (v) { this.fx.vehicule(v, dt, wet, true); if (playing && !ui.busy) { this.douce(dt, v); this.next -= Math.abs(v.speed) > 4 ? dt : 0; if (!this.ped && this.next <= 0 && !G.act.active && foule.ready) { this.next = 3; this.guette(v); if (this.ped) this.next = 38 + Math.random() * 40; } } }
     if (this.ped) this.pieton(dt, v);
     // la circulation proche soulève aussi la poussière

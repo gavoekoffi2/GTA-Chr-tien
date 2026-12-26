@@ -92,7 +92,7 @@ export const audio = {
     const len = ctx.sampleRate * 2; noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate); const d = noiseBuf.getChannelData(0); let last = 0;
     for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; }
     const loop = (freq, type, q) => { const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true; const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q; const g = ctx.createGain(); g.gain.value = 0; s.connect(f).connect(g).connect(master); s.start(); return g; };
-    env.hum = loop(320, 'lowpass', 0.5); env.waves = loop(700, 'bandpass', 0.6); env.rain = loop(2600, 'highpass', 0.3); env.rain2 = loop(900, 'bandpass', 0.4);
+    env.hum = loop(320, 'lowpass', 0.5); env.waves = loop(700, 'bandpass', 0.6); env.rain = loop(2600, 'highpass', 0.3); env.rain2 = loop(900, 'bandpass', 0.4); env.vent = loop(430, 'bandpass', 1.6); env.vent2 = loop(950, 'bandpass', 5);
     this.hornT = 6;
   },
   beep(freq, t0, dur, vol = 0.1, type = 'triangle') {
@@ -108,6 +108,16 @@ export const audio = {
   shutter() { this.noise(0, 0.05, 0.9, 5000, 2500, 'bandpass'); this.noise(0.09, 0.06, 0.7, 3800, 1800, 'bandpass'); },
   boom() { this.noise(0.12, 0.9, 0.55, 500, 60); this.noise(0.3, 0.7, 0.16, 7000, 3000, 'highpass'); },
   splash() { this.noise(0, 0.22, 0.25, 1800, 500, 'bandpass'); },
+  // voix d'hommes qui tirent ensemble : « hé ! », « ho ! » (trois chanteurs, résonances de la bouche)
+  choeur(mot, t0 = 0, vol = 0.13) {
+    if (!ctx || !this.enabled()) return; const t = ctx.currentTime + t0, E = mot === 'he', d = E ? 0.27 : 0.5, out = ctx.createGain(); out.gain.setValueAtTime(0.0001, t); out.gain.linearRampToValueAtTime(vol, t + 0.04); out.gain.setValueAtTime(vol, t + d * 0.45); out.gain.exponentialRampToValueAtTime(0.0001, t + d); out.connect(master);
+    const B = (E ? [[430, 1, 6], [1900, 0.55, 11], [2600, 0.25, 11]] : [[450, 1, 6], [820, 0.75, 8], [2650, 0.12, 11]]).map(([f, a, q]) => { const b = ctx.createBiquadFilter(), g = ctx.createGain(); b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; g.gain.value = a * 2.2; b.connect(g).connect(out); return b; });
+    for (const k of [1, 1.008, 0.992, 1.498]) { const o = ctx.createOscillator(), g = ctx.createGain(), f = (E ? 147 : 131) * k * (0.994 + Math.random() * 0.012); g.gain.value = k > 1.2 ? 0.28 : 0.42; o.type = 'sawtooth'; o.frequency.setValueAtTime(f * 1.07, t); o.frequency.exponentialRampToValueAtTime(f * (E ? 1.01 : 0.88), t + d); o.connect(g); for (const b of B) g.connect(b); o.start(t + Math.random() * 0.02); o.stop(t + d + 0.05); } this.noise(t0, 0.08, vol * 0.7, 1500, 900, 'bandpass');
+  },
+  // cri rauque des sternes au-dessus des poissons
+  sterne(vol = 0.03) { if (!ctx || !this.enabled()) return; const n = 1 + Math.random() * 3 | 0, f = 3300 + Math.random() * 700; for (let i = 0; i < n; i++) { const t = ctx.currentTime + i * 0.17, o = ctx.createOscillator(), m = ctx.createOscillator(), mg = ctx.createGain(), g = ctx.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 0.7, t + 0.13); m.frequency.value = 74; mg.gain.value = f * 0.09; m.connect(mg).connect(o.frequency); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15); o.connect(g).connect(master); o.start(t); m.start(t); o.stop(t + 0.18); m.stop(t + 0.18); } },
+  // la conque des pêcheurs : un long appel grave qui monte
+  conque() { if (!ctx || !this.enabled()) return; const t = ctx.currentTime, lp = ctx.createBiquadFilter(), g = ctx.createGain(); if (t < (this.hornEnd || 0)) return; this.hornEnd = t + 1.5; lp.type = 'lowpass'; lp.frequency.setValueAtTime(320, t); lp.frequency.linearRampToValueAtTime(1100, t + 0.35); lp.frequency.linearRampToValueAtTime(700, t + 1.4); lp.Q.value = 2; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.16, t + 0.12); g.gain.setValueAtTime(0.16, t + 1.05); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.5); for (const k of [1, 1.004, 2.01]) { const o = ctx.createOscillator(), q = ctx.createGain(); q.gain.value = k > 2 ? 0.2 : 0.5; o.type = 'sawtooth'; o.frequency.setValueAtTime(170 * k, t); o.frequency.linearRampToValueAtTime(203 * k, t + 0.2); o.frequency.linearRampToValueAtTime(196 * k, t + 1.4); o.connect(q).connect(lp); o.start(t); o.stop(t + 1.55); } lp.connect(g).connect(master); },
   // l'animateur parle par-dessus la musique (voix françaises enregistrées)
   host(id) { if (S.lang !== 'fr' || !this.enabled() || this.ctxState.busy) return; const n = HOSTS[id]; if (!n) return; const a = new Audio(`assets/voice/r_${id}_${1 + Math.random() * n | 0}.mp3`); a.volume = Math.min(1, this.vol * 1.5 + 0.1); this.duck = true; a.onended = a.onerror = () => { this.duck = false; }; a.play().catch(() => { this.duck = false; }); },
   // trompe à air : deux anches un peu désaccordées, attaque franche
@@ -131,6 +141,7 @@ export const audio = {
     env.hum.gain.setTargetAtTime(amb * (0.05 + 0.03 * (1 - c.night)) * (c.inVehicle ? 0.6 : 1), t, 0.5);
     env.waves.gain.setTargetAtTime(amb * (Number.isFinite(c.shore) ? c.shore : 0) * (0.1 + 0.07 * Math.sin(t * 0.7)), t, 0.4);
     env.rain.gain.setTargetAtTime(on ? (c.rain || 0) * 1.5 * (c.menu ? 0.4 : 1) : 0, t, 0.5); env.rain2.gain.setTargetAtTime(on ? (c.rain || 0) * 0.22 * (c.menu ? 0.4 : 1) : 0, t, 0.5);
+    { const w = on ? (c.vent || 0) * (c.menu ? 0.3 : 1) : 0, r = 0.62 + 0.38 * Math.sin(t * 0.53) * Math.sin(t * 0.21 + 1); env.vent.gain.setTargetAtTime(w * r * 0.85, t, 0.7); env.vent2.gain.setTargetAtTime(w * w * Math.max(0, Math.sin(t * 0.37 + 2)) * 0.5, t, 0.9); } // le vent siffle dans la tempête
     // grillons la nuit, oiseaux le matin
     this.critT = (this.critT || 1) - dt; if (this.critT <= 0) { if (amb && c.night > 0.55 && !c.rain) { const f = 4300 + Math.random() * 500, n = 3 + Math.random() * 3 | 0; for (let i = 0; i < n; i++) this.beep(f, i * 0.055, 0.035, 0.007, 'sine'); this.critT = 0.35 + Math.random() * 0.7; } else if (amb && c.night < 0.35 && !c.rain) { const f = 2300 + Math.random() * 1500; for (let i = 0; i < 2 + Math.random() * 3; i++) this.beep(f * (1 + (i % 2) * 0.18), i * 0.12, 0.09, 0.006, 'sine'); this.critT = 2.5 + Math.random() * 5; } else this.critT = 2; }
     // klaxons lointains de la circulation

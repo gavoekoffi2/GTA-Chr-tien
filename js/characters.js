@@ -1,6 +1,7 @@
 // Chargement des personnages 3D (avatars Microsoft Rocketbox, licence MIT) et de leurs animations.
 import * as THREE from 'three';
-import { filmLight } from './surface.js';
+import { peau, reperes } from './peau.js';
+import { Visage } from './visage.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
@@ -103,8 +104,9 @@ async function loadBase(id) {
           mat.map = tex(`${base}_opacity.webp`);
           mat.transparent = false; mat.alphaTest = 0.4; mat.side = THREE.DoubleSide;
         } else mat.map = tex(`${base}_${kind}.${hd ? 'webp' : 'jpg'}`);
-        return filmLight(mat);
+        return peau(mat, kind);
       });
+      reperes(o);
       o.material = Array.isArray(o.material) ? out : out[0];
     });
     return gltf.scene;
@@ -155,7 +157,7 @@ export class Character {
     if (this.current) this.current.crossFadeTo(a, fade, false);
     this.current = a; this.currentName = name;
   }
-  update(dt) { this.mixer.update(dt); if (this.pose) this.riderPose(this.pose); }
+  update(dt) { const v = this.vis || (this.vis = new Visage(this)); v.avant(); this.mixer.update(dt); if (this.pose) this.riderPose(this.pose); v.garde(); v.apres(dt); }
   bone(n) { return (this.bones || (this.bones = {}))[n] || (this.bones[n] = this.model.getObjectByName(n)); }
   // posture de conduite : buste, jambes sur les repose-pieds ou les pédales, mains refermées sur le guidon ou le volant, regard vivant
   riderPose(o) {
@@ -183,9 +185,10 @@ export class Character {
   }
   // prière : tête inclinée, mains jointes devant la poitrine (montée progressive)
   pray(on) {
-    if (!on) { if (this.pose && this.pose.pray) this.pose = null; return; } if (this.pose) return;
+    if (this.vis) this.vis.yeux = on ? 1 : undefined;
+    if (!on) { if (this.pose && this.pose.pray) this.pose = this.pose.avant || null; return; } const av = this.pose; if (av && (av.pray || !av.assis)) return;
     const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), t0 = performance.now(), ch = this;
-    this.pose = { pray: true, get head() { return 0.5 * Math.min(1, (performance.now() - t0) / 900); }, lean: 0.05, hands(F, left) {
+    this.pose = { pray: true, avant: av, assis: !!av, ...(av ? { feet: av.feet, open: av.open, toe: av.toe } : {}), get head() { return 0.5 * Math.min(1, (performance.now() - t0) / 900); }, lean: 0.05, hands(F, left) {
       const k = Math.min(1, (performance.now() - t0) / 900), e = k * k * (3 - 2 * k), H = ch.hipScale; ch.bone('Bip01_Neck').getWorldPosition(c); c.addScaledVector(F, 0.25 * H); c.y -= 0.27 * H;
       for (const [v, s, n] of [[a, 1, 'L'], [b, -1, 'R']]) { ch.bone(`Bip01_${n}_Hand`).getWorldPosition(v); v.lerp(_t1.copy(c).addScaledVector(left, 0.034 * s), e); } return [a, b]; } };
   }
@@ -269,6 +272,6 @@ export async function applyOutfit(ch, top, bottom, size = 0) {
     outfitCache.set(k, texP);
   }
   const t = await texP;
-  ch.model.traverse(o => { if (!o.isMesh) return; const set = m => { if (m.name !== 'body') return m; const c = m.userData.own ? m : m.clone(); c.userData.own = true; c.map = t; c.needsUpdate = true; return c; };
+  ch.model.traverse(o => { if (!o.isMesh) return; const set = m => { if (m.name !== 'body') return m; const c = m.userData.own ? m : peau(m.clone(), 'body'); c.userData.own = true; c.map = t; c.needsUpdate = true; return c; };
     o.material = Array.isArray(o.material) ? o.material.map(set) : set(o.material); });
 }

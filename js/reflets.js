@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { U, ptex, NOISE } from './surface.js';
 import { Z } from './shading.js';
-import { HOULE, eauVide } from './eau.js';
+import { HOULE, ONDE, eauVide } from './eau.js';
 
 const V = v => ({ value: v }), VS = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,1.,1.); }';
 const COMMUN = /* glsl */`varying vec2 vUv; uniform sampler2D tD,tZ; uniform mat4 mPI,mW,mPV; uniform vec3 zCam; uniform vec2 zPx,zAB;
@@ -61,7 +61,7 @@ export class Reflets extends Pass {
   constructor(G, camera) {
     super(); this.G = G; this.cam = camera; this.foc = 4; this.dof = 0; const com = { tD: V(null), tZ: V(null), mPI: V(null), mW: V(null), mPV: V(new THREE.Matrix4()), zCam: V(new THREE.Vector3()), zPx: V(new THREE.Vector2(1, 1)), zAB: V(new THREE.Vector2()), zT: U.time };
     const mk = (fs, u) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: fs, uniforms: { ...com, ...u }, depthTest: false, depthWrite: false, toneMapped: false }); this.c = com;
-    this.u1 = { tS: V(null), zT1: Z.zT1, zOrg: Z.zOrg, mS: V(new THREE.Matrix4()), zSun: U.sun, zRay: V(new THREE.Vector4(0, 90, 0, 0)) }; this.u2 = { tH: V(null), tN: V(ptex('water_n')), tR: V(RIEN), zEau: V(null), zTer: V(null), zEo: V(null), zTo: V(null), zRiv: V(new THREE.Vector4()), zSunC: V(new THREE.Color()), zOn: V(new THREE.Vector3()), zWet: U.wet, zRain: U.rain, zFoc: V(4), zDof: V(0), zAfr: V(1), zSun: U.sun, zRay: this.u1.zRay, zEx: U.ex };
+    this.u1 = { tS: V(null), zT1: Z.zT1, zOrg: Z.zOrg, mS: V(new THREE.Matrix4()), zSun: U.sun, zRay: V(new THREE.Vector4(0, 90, 0, 0)) }; this.u2 = { zCal: ONDE.zCal, tH: V(null), tN: V(ptex('water_n')), tR: V(RIEN), zEau: V(null), zTer: V(null), zEo: V(null), zTo: V(null), zRiv: V(new THREE.Vector4()), zSunC: V(new THREE.Color()), zOn: V(new THREE.Vector3()), zWet: U.wet, zRain: U.rain, zFoc: V(4), zDof: V(0), zAfr: V(1), zSun: U.sun, zRay: this.u1.zRay, zEx: U.ex };
     this.q1 = new FullScreenQuad(mk(RAYONS, this.u1)); this.q2 = new FullScreenQuad(mk(FINAL, this.u2));
     this.half = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
   }

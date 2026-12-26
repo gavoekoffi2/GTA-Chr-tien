@@ -1,10 +1,13 @@
 // Bulles de parole au-dessus des personnages + petits textes flottants (sans arrêter le jeu).
 import * as THREE from 'three';
+import { typo } from './ui.js';
+import { VOIX } from './visage.js';
 const box = document.createElement('div'); box.id = 'bubbles'; document.body.appendChild(box);
 const list = [], v = new THREE.Vector3();
 export function bubble(target, text, secs = 3.2, cls = '') { // target : objet avec x,z (ou Vector3) ; hauteur h
+  const vis = VOIX.get(target) || (target.ch && target.ch.vis); if (vis) vis.dit(text);
   const old = list.find(b => b.target === target); if (old) kill(old); while (list.length > 5) kill(list[0]);
-  const el = document.createElement('div'); el.className = 'bubble ' + cls; el.textContent = text; box.appendChild(el); const b = { target, el, left: secs }; list.push(b); return b;
+  const el = document.createElement('div'); el.className = 'bubble ' + cls; el.textContent = typo(text); box.appendChild(el); const b = { target, el, left: secs }; list.push(b); return b;
 }
 function kill(b) { b.el.remove(); const i = list.indexOf(b); if (i >= 0) list.splice(i, 1); }
 export function updateBubbles(dt, cam, hide) {

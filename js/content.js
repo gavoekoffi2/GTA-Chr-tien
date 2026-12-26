@@ -1,5 +1,7 @@
 // Contenu : versets (Louis Segond 1910 / King James), grades et missions.
 const v = (rf, re, tf, te) => ({ ref: [rf, re], text: [tf, te] });
+// scènes filmées fournies par d'autres modules (elles remplacent la forme simple d'une mission)
+export const SCENES = {};
 export const VERSES = {
   jn3_16: v('Jean 3:16', 'John 3:16', "Car Dieu a tant aimé le monde qu'il a donné son Fils unique, afin que quiconque croit en lui ne périsse point, mais qu'il ait la vie éternelle.", 'For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.'),
   rm10_9: v('Romains 10:9', 'Romans 10:9', "Si tu confesses de ta bouche le Seigneur Jésus, et si tu crois dans ton cœur que Dieu l'a ressuscité des morts, tu seras sauvé.", 'That if thou shalt confess with thy mouth the Lord Jesus, and shalt believe in thine heart that God hath raised him from the dead, thou shalt be saved.'),
@@ -121,6 +123,7 @@ const WALK = [
       const a = await m.npc('ama', 'beach', ['Sœur Afi', 'Sister Afi'], { dx: -3, dz: 10, anim: 'claphands_01' });
       const b = await m.npc('kodjo', 'beach', ['Frère Kodjo', 'Brother Kodjo'], { dx: 3, dz: 10, anim: 'claphands_01' });
       await m.meet(p2, ["Va à la plage et rejoins le pasteur au bord de l'eau", 'Go to the beach and join the pastor at the water’s edge']);
+      if (SCENES.bapteme && !p2.simple) { await m.talk([[p2, ['Te voilà ! Repose-toi bien cette nuit. Demain, au lever du soleil, toute l’Église sera ici, en blanc, pour t’entourer.', 'There you are! Rest well tonight. Tomorrow, at sunrise, the whole church will be here, in white, around you.']]]); if (await SCENES.bapteme(m, { p: p2, a, b })) return; }
       await m.say(p2, [`${m.P}, crois-tu que Jésus-Christ est le Fils de Dieu, mort et ressuscité pour toi ?`, `${m.P}, do you believe that Jesus Christ is the Son of God, who died and rose again for you?`]);
       await m.say(ME, ['Oui, je le crois de tout mon cœur !', 'Yes, I believe it with all my heart!']);
       m.anim('player', 'crouch_idle'); await m.say(p2, ['Sur la confession de ta foi, je te baptise au nom du Père, du Fils et du Saint-Esprit.', 'Upon the confession of your faith, I baptise you in the name of the Father, and of the Son, and of the Holy Ghost.']);

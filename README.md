@@ -55,6 +55,10 @@ Comme dans San Andreas, la ville propose des missions de la vie de tous les jour
 - **📷 Mode photo** avec filtres, poses et versets ; **🗺 grande carte** plein écran avec itinéraire.
 - **🎬 Mise en scène de cinéma** : film d'ouverture, dialogues filmés, narration et animateurs radio en français d'Afrique de l'Ouest.
 - **🌊 La mer** : vagues qui gonflent, déferlent et lèchent le sable, plage photo-scannée (sable sec, tassé, mouillé), lagunes aux bords naturels, pirogues de pêche sur la houle et cargos au mouillage dans la brume.
+- **🎣 Sur ta parole** (Luc 5) : trois nuits que Komlan, pêcheur à Lomé, ne prend rien. On monte dans sa pirogue au coucher du soleil, on jette le filet toute la nuit, on lit la Parole à l'aube, on prie, et on avance « en pleine eau »… Ensuite la mer est ouverte : pirogue pilotable sur une vraie houle, bancs de poissons signalés par les oiseaux, pêche à l'épervier, vente à Da Akouvi (ou don à l'orphelinat), dauphins, tortue prise dans un filet à délivrer.
+- **⛈️ La tempête** (Marc 4) : une barque en panne au large, des creux à prendre de face, l'eau à écoper, un moteur qui lâche, une prière… et le grand calme.
+- **🕊️ Le baptême** (Romains 6:4) : au lever du soleil, dans la mer, toute l'Église en blanc sur le sable.
+- **🚘 Garage** : acheter, peindre, décorer et régler ses véhicules sur un plateau 3D ; klaxons musicaux, lavage, livraisons, score de bonne conduite, rallye.
 - **Reflets et lumière** : en haute qualité, le ciel, les maisons, les lampes et les passants se reflètent dans les flaques, les lagunes et le sable mouillé ; rayons du soleil dans la brume et flou d'arrière-plan pendant les scènes filmées. Sur téléphone, les cocotiers gardent une vraie ombre de palmes.
 - **Rendu** : matières photo-scannées, relief des façades, végétation, pluie et orage, nuit éclairée, reflets, lumière de plateau sur les visages ; personnages africains en wax et tenues du quotidien.
 

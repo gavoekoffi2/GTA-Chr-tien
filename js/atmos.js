@@ -63,7 +63,7 @@ void main(){ vec3 p=vec3(vUv,uZ); float pe=0.,a=1.,s=0.,n=4.; for(int i=0;i<4;i+
 // ---------- Panorama : ciel + nuages ----------
 const SKYL = /* glsl */`uniform sampler2D tSky; uniform vec3 uS;
 vec3 skyL(vec3 d){ float el=asin(clamp(d.y,-1.,1.)),v=.5+.5*sign(el)*sqrt(abs(el)/1.5707963); vec2 a=normalize(d.xz+vec2(1e-6,0.)),b=normalize(uS.xz+vec2(1e-6,0.)); return texture2D(tSky,vec2(acos(clamp(dot(a,b),-1.,1.))/3.14159265,v)).rgb; }`;
-const F_MAP = SKYL + /* glsl */`varying vec2 vUv; uniform sampler3D t3; uniform vec3 uL,uLC,uAT,uAB,uW; uniform float uK,uNight,uCi,uGlow,uHz,uFl; uniform vec4 uCl;
+const F_MAP = SKYL + /* glsl */`varying vec2 vUv; uniform sampler3D t3; uniform vec3 uL,uLC,uAT,uAB,uW; uniform float uK,uNight,uCi,uGlow,uHz,uFl,uGr; uniform vec4 uCl;
 #define PI 3.14159265
 float rm(float v,float a,float b){ return clamp((v-a)/(b-a),0.,1.); }
 float dens(vec3 p,bool dt){ float h=(p.y-uCl.z)/(uCl.w-uCl.z); if(h<=0.||h>=1.) return 0.; vec3 q=p+uW; float w=texture(t3,vec3(q.x*.019,.31,q.z*.019)).b*.62+texture(t3,vec3(q.x*.047+.4,.77,q.z*.047)).b*.38; w=clamp(uCl.x+(w-.5)*1.15*(1.-abs(uCl.x-.5)*1.2),0.,1.);
@@ -73,7 +73,7 @@ float hg(float c,float g){ return (1.-g*g)/(4.*PI*pow(max(1.+g*g-2.*g*c,1e-3),1.
 float ph(float c,float k){ return mix(hg(c,.82*k),hg(c,-.28*k),.32); }
 float hz(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
 void main(){ float az=(vUv.x-.5)*2.*PI,el=vUv.y*vUv.y*PI*.5; vec3 d=vec3(cos(el)*cos(az),sin(el),cos(el)*sin(az)); vec3 sky=skyL(d)*uK; float e=pow(1.-d.y,3.5);
-  sky+=uNight*(mix(vec3(.0034,.0060,.0150),vec3(.0100,.0125,.0230),e)+uGlow*vec3(.050,.034,.018)*e*e); float T=1.; vec3 L=vec3(0.);
+  sky=mix(sky,vec3(dot(sky,vec3(.25,.6,.15)))*vec3(.8,.95,1.1),uGr); sky+=uNight*(mix(vec3(.0034,.0060,.0150),vec3(.0100,.0125,.0230),e)+uGlow*vec3(.050,.034,.018)*e*e); float T=1.; vec3 L=vec3(0.);
   float a=(1.-d.y*d.y)/(2.*6360.),c0=uCl.z,c1=uCl.w,t0=2.*c0/(d.y+sqrt(d.y*d.y+4.*a*c0)),t1=2.*c1/(d.y+sqrt(d.y*d.y+4.*a*c1)); float cs=dot(d,uL),far=0.,wd=0.;
   if(t0<70.&&uCl.y>0.){ t1=min(t1,t0+mix(22.,6.,d.y)); float n=float(STEPS),dt=(t1-t0)/n,t=t0+dt*(.25+.5*hz(gl_FragCoord.xy)); float p0=ph(cs,1.),p1=ph(cs,.55),p2=ph(cs,.25);
     for(int i=0;i<STEPS;i++){ vec3 p=d*t; p.y+=a*t*t; float k=dens(p,true); if(k>.001){ float od=0.,st=.05; vec3 q=p; for(int j=0;j<LSTEPS;j++){ q+=uL*st; od+=dens(q,j<2)*st; st*=1.9; } od*=SIG;
@@ -122,7 +122,7 @@ export class Atmos {
     this.mTr = passMat(F_TR, { ...this.U }); this.mMs = passMat(F_MS, { ...this.U, tTr: { value: this.tr.texture } }); this.mSv = passMat(F_SV, { ...this.U, tTr: { value: this.tr.texture }, tMs: { value: this.ms.texture }, uEl: { value: 0 } });
     const V = v => ({ value: v }), v3 = (x = 0, y = 0, z = 0) => V(new THREE.Vector3(x, y, z)), c3 = () => V(new THREE.Color(0, 0, 0));
     this.S = v3(0, 1, 0);
-    this.m = { tSky: V(this.sv.texture), uS: this.S, t3: V(null), uL: v3(0, 1, 0), uLC: c3(), uAT: c3(), uAB: c3(), uW: v3(), uK: V(K), uNight: V(0), uCi: V(0.4), uGlow: V(1), uHz: V(0.045), uFl: V(0), uCl: V(new THREE.Vector4(0.4, 1, 1, 2.8)) };
+    this.m = { tSky: V(this.sv.texture), uS: this.S, t3: V(null), uL: v3(0, 1, 0), uLC: c3(), uAT: c3(), uAB: c3(), uW: v3(), uK: V(K), uNight: V(0), uCi: V(0.4), uGlow: V(1), uHz: V(0.045), uFl: V(0), uGr: V(0), uCl: V(new THREE.Vector4(0.4, 1, 1, 2.8)) };
     this.hz = [target(96, 12), target(96, 12)]; for (const t of this.hz) t.texture.wrapS = THREE.RepeatWrapping; this.mHz = passMat(F_HZ, { tMap: V(null), tOld: V(null), uMx: V(1) }); this.haze = Z.zHaze; this.haze.value = this.hz[0].texture;
     this.u = { tA: V(null), tB: V(null), tHaze: this.haze, uMix: V(0), uNight: this.m.uNight, uT: V(0), uFl: V(0), uRes: V(new THREE.Vector2(1, 1)), uS: this.S, uSC: c3(), uM: v3(-0.52, 0.72, 0.46), uMC: V(new THREE.Color(0.8, 0.86, 1)), zTone: Z.zTone, zTint: Z.zTint };
     const mk = (o = {}) => new THREE.ShaderMaterial({ vertexShader: V_SKY, fragmentShader: F_SKY, uniforms: this.u, side: THREE.BackSide, depthWrite: false, fog: false, ...o });

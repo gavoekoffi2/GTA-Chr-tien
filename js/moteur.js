@@ -5,9 +5,10 @@ const K = { // c cylindres, f résonances de l'échappement, a amortissement, n 
   trike: { c: 1, f: [128, 330], a: 50, n: 0.55, r: [1500, 3400, 6000], idle: 1250, max: 6600, g: [0.28, 0.5, 0.76, 1.08], v: 1 },
   auto: { c: 4, f: [96, 245], a: 46, n: 0.3, r: [950, 2500, 5000], idle: 850, max: 5900, g: [0.22, 0.4, 0.6, 0.82, 1.1], v: 0.8 },
   diesel: { c: 4, f: [78, 1150], a: 40, n: 0.9, r: [800, 1700, 3200], idle: 780, max: 3700, g: [0.2, 0.37, 0.58, 0.8, 1.1], v: 1 },
+  horsbord: { c: 2, f: [150, 520], a: 58, n: 0.45, r: [1100, 2800, 5000], idle: 950, max: 5600, cvt: 1, v: 0.9 },
   lourd: { c: 6, f: [52, 820], a: 30, n: 1, r: [620, 1250, 2300], idle: 600, max: 2500, g: [0.14, 0.26, 0.4, 0.57, 0.78, 1.08], v: 1.25 },
 };
-const TYPE = { moto: 'moto', scooter: 'scooter', trike: 'trike', suv: 'diesel', pickup: 'diesel', minibus: 'diesel', ambulance: 'diesel', bus: 'lourd', truck: 'lourd' }, BANK = {}, SR = 22050;
+const TYPE = { moto: 'moto', scooter: 'scooter', trike: 'trike', suv: 'diesel', pickup: 'diesel', minibus: 'diesel', ambulance: 'diesel', bus: 'lourd', truck: 'lourd', pirogue: 'horsbord' }, BANK = {}, SR = 22050;
 function boucle(ctx, k, R) { // une boucle parfaite d'environ une seconde
   const cyc = 120 / R, N = Math.max(4, Math.round(1.1 / cyc)), len = Math.round(N * cyc * SR), b = ctx.createBuffer(1, len, SR), d = b.getChannelData(0), P = Math.min(len, SR * 0.09 | 0), A = Array.from({ length: k.c }, () => 0.86 + Math.random() * 0.28), J = Array.from({ length: k.c }, () => (Math.random() - 0.5) * 0.035); let lp = 0;
   for (let n = 0; n < N; n++) for (let j = 0; j < k.c; j++) { const i0 = ((n + (j + J[j]) / k.c) * cyc * SR + len) | 0, a = A[j] * (0.92 + Math.random() * 0.16), w0 = 2 * Math.PI * k.f[0] / SR, w1 = 2 * Math.PI * k.f[1] / SR, e0 = Math.exp(-k.a / SR), e1 = Math.exp(-k.a * 2.6 / SR), e2 = Math.exp(-k.a * 7 / SR); let x0 = a, x1 = a * 0.5, x2 = a * k.n; for (let i = 0; i < P; i++) { lp += ((Math.random() * 2 - 1) - lp) * 0.45; d[(i0 + i) % len] += x0 * Math.sin(w0 * i) + x1 * Math.sin(w1 * i + 0.6) + x2 * lp; x0 *= e0; x1 *= e1; x2 *= e2; } }
@@ -42,10 +43,13 @@ export class Moteur { // le véhicule du joueur, celui qui passe le plus près, 
   // j : véhicule du joueur (ou null) ; autres : véhicules qui roulent ; cam : caméra
   update(dt, j, acc, autres, cam, on, wet) {
     const t = this.ctx.currentTime, G = (n, v, c = 0.08) => n.g.gain.setTargetAtTime(on ? v : 0, t, c), q = cam.matrixWorld.elements;
-    if (j && on) { const sv = Math.abs(j.speed), dry = j.owned && j.fuel <= 0; this.moi.set(j.type); this.moi.regime(sv, j.maxSpeed, dry ? 0 : Math.max(0, acc) || (acc < 0 && j.speed < 0.3 ? 0.4 : 0), dt); if (dry) this.moi.muet(); else this.moi.joue(j.isMoto ? 0.23 : 0.2);
+    if (j && on) { const sv = Math.abs(j.speed), dry = j.owned && j.fuel <= 0 || j.panne; this.moi.set(j.type); this.moi.regime(sv, j.maxSpeed, dry ? 0 : Math.max(0, acc) || (acc < 0 && j.speed < 0.3 ? 0.4 : 0), dt); if (dry) this.moi.muet(); else this.moi.joue(j.isMoto ? 0.23 : 0.2);
+      if (j.mer) { const s = Math.min(1, sv / 9); G(this.sol, 0.03 + s * 0.1); G(this.grav, 0); G(this.cri, 0); G(this.eau, 0.012 + s * s * 0.06, 0.2); this.vent.l.frequency.setTargetAtTime(520 + sv * 40, t, 0.2); G(this.vent, 0.02 + s * s * 0.05, 0.3); return this.passent(dt, j, autres, q, on); }
       const g = j.ground, s = Math.min(1, sv / 18); G(this.sol, s * (g ? 0.2 : 0.1)); G(this.grav, g ? s * 0.1 : 0); this.vent.l.frequency.setTargetAtTime(420 + sv * 34, t, 0.2); G(this.vent, s * s * (j.isMoto ? 0.11 : 0.03), 0.3); const sk = !g && wet < 0.4 ? Math.min(1, Math.max(0, j.slip - 1.7) / 4) + (j.stop && sv > 5 && Math.abs(j.accX) > 10 ? 0.35 : 0) : 0; this.cri.l.frequency.setTargetAtTime(880 + sv * 18 + Math.sin(t * 31) * 45, t, 0.04); G(this.cri, sk * 0.32, 0.04); G(this.eau, wet * s * 0.07, 0.2);
     } else { this.moi.muet(); for (const n of [this.sol, this.grav, this.vent, this.cri, this.eau]) G(n, 0); }
-    // les deux véhicules qui passent le plus près
+    this.passent(dt, j, autres, q, on);
+  }
+  passent(dt, j, autres, q, on) { // les deux véhicules qui passent le plus près
     this.pt = (this.pt || 0) - dt; if (this.pt <= 0) { this.pt = 0.4; const L = autres.filter(v => v !== j && v.pos && Math.abs(v.speed) > 0.6).map(v => [v, Math.hypot(v.pos.x - q[12], v.pos.z - q[14])]).filter(e => e[1] < 34).sort((a, b) => a[1] - b[1]).slice(0, 2).map(e => e[0]); this.eux.forEach((e, i) => { if (e.v && !L.includes(e.v)) { e.v = null; e.muet(); e.w = 0.3; } }); for (const v of L) if (!this.eux.some(e => e.v === v)) { const e = this.eux.find(x => !x.v && !(x.w > 0)); if (e) { e.v = v; e.d = 0; } } }
     for (const e of this.eux) { if (e.w > 0) e.w -= dt; const v = e.v; if (!v) continue; if (!on) { e.muet(); continue; } const dx = v.pos.x - q[12], dz = v.pos.z - q[14], d = Math.hypot(dx, dz) || 1, vr = e.d ? (d - e.d) / Math.max(dt, 0.001) : 0; e.d = d; e.dop = (e.dop || 1) + (340 / (340 + Math.max(-25, Math.min(25, vr))) - (e.dop || 1)) * 0.2; e.set(v.type); e.regime(Math.abs(v.speed), v.maxSpeed || 14, v.stop ? 0 : 0.55, dt); e.joue(0.2 / (1 + d * d / 42), e.dop, Math.max(-0.85, Math.min(0.85, (dx * q[0] + dz * q[2]) / d))); }
   }

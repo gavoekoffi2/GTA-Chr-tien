@@ -37,7 +37,7 @@ export class Mate {
   near() { return !!(this.ch && S.mate.on && (this.riding || this.p.distanceTo(this.G.player.pos) < 14)); }
   // première rencontre, peu après le début de l'aventure
   async meet() {
-    const G = this.G; if (this.met || this.meeting) return; this.meeting = true; await this.spawn(); if (!this.ch) { this.meeting = false; return; } S.mate.met = true; const pp = G.player.pos, n = this.name; this.face(pp);
+    const G = this.G; if (this.met || this.meeting) return; this.meeting = true; await this.spawn(); if (!this.ch || G.missions.active || G.act.active || G.jobs.shift || G.eco.ride || ui.busy || G.cinema.active) { this.meeting = false; return; } S.mate.met = true; const pp = G.player.pos, n = this.name; this.face(pp);
     await ui.say(n, L([`Hé, attends ! C’est toi, ${S.name || 'le nouveau'} ? Moi c’est ${n}. On m’a parlé de toi à l’église.`, `Hey, wait! Are you ${S.name || 'the new one'}? I’m ${n}. They told me about you at church.`]));
     await ui.say(n, L(['Cette ville a besoin de lumière. À deux, on ira plus loin : je marche avec toi, je monte derrière sur ta moto, et je te dis quand tu conduis mal !', 'This city needs light. Together we will go further: I walk with you, I ride behind you, and I tell you when you drive badly!']));
     ui.toast(L([`🤝 ${n} t’accompagne : +25 % de Lumière à ses côtés. « Deux valent mieux qu’un. » — Ecclésiaste 4:9`, `🤝 ${n} walks with you: +25% Light at their side. “Two are better than one.” — Ecclesiastes 4:9`]), true, 8000); audio.sfx('win'); this.meeting = false; save();
@@ -56,10 +56,10 @@ export class Mate {
       else { await ui.say(n, L([['Pourquoi Noé n’a presque pas pêché sur l’arche ? … Il n’avait que deux vers !', 'Quel est le sport préféré de Zachée ? … L’escalade !', 'Mon zémidjan m’a dit : « Accroche-toi ! » J’ai répondu : « Je m’accroche à la Parole. » Il a accéléré…'], ['Why did Noah hardly fish on the ark? … He only had two worms!', 'What is Zacchaeus’ favourite sport? … Climbing!', 'My moto-taxi driver said: “Hold on!” I said: “I hold on to the Word.” He sped up…']])[Math.random() * 3 | 0]); M.f += 0.5; } }
     this.busy = false; save();
   }
-  comment(k) { const l = LINES[k]; if (!this.ch || !l || ui.busy) return; bubble(this.riding ? this.G.player.pos : this.p, `${this.name} : ${L(l[Math.random() * l.length | 0])}`, 4.6, 'gold'); }
+  comment(k) { const l = LINES[k]; if (!this.ch || !l || ui.busy) return; const t = L(l[Math.random() * l.length | 0]); bubble(this.riding ? this.G.player.pos : this.p, `${this.name} : ${t}`, 4.6, 'gold'); if (this.ch.vis) this.ch.vis.dit(t); }
   update(dt, playing) {
     const G = this.G, pl = G.player, w = G.world; this.t += dt; if (this.cool > 0) this.cool -= dt; if (!this.ch) return; const ch = this.ch, v = pl.vehicle;
-    if (v && !pl.passenger && !(G.eco.job && G.eco.job.state === 'carry') && !G.jobs.shift) { if (!this.riding && this.p.distanceTo(pl.pos) < 30 && v.type !== 'bus') this.seat(v); } else if (this.riding && this.riding !== v) this.unseat(); else if (this.riding && (G.jobs.shift || (G.eco.job && G.eco.job.state === 'carry'))) this.unseat();
+    if (v && !pl.passenger && !(G.eco.job && G.eco.job.state === 'carry') && !G.jobs.shift) { if (!this.riding && this.p.distanceTo(pl.pos) < 30 && v.type !== 'bus' && !(v.mer && G.mer && G.mer.recit)) this.seat(v); } else if (this.riding && this.riding !== v) this.unseat(); else if (this.riding && (G.jobs.shift || (G.eco.job && G.eco.job.state === 'carry'))) this.unseat();
     if (this.riding) { this.p.copy(v.pos); ch.update(dt); }
     else if (v) { ch.root.visible = this.p.distanceTo(pl.pos) < 70; ch.play('idle_neutral_01', 0.3); if (ch.root.visible) ch.update(dt); }
     else {

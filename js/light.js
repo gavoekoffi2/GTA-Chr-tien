@@ -114,8 +114,10 @@ export class Light {
       if (p && !p.goto && p.pause <= 0 && k >= 1 && G.time - (p.hail || -99) > 70 && Math.random() < 0.25 + k * 0.14) { p.hail = G.time; p.pause = 2.6; const r = p.ch.root; r.rotation.y = Math.atan2(pp.x - r.position.x, pp.z - r.position.z); p.ch.play('wave_01', 0.25); const fem = 'ama afi esi akou'.includes(S.char); let h = HAIL[Math.random() * HAIL.length | 0]; if (fem && h === HAIL[1]) h = HAILF[0]; bubble(r.position, L(h), 3, 'gold'); this.hailT = 9 - k; } }
     this.talkT -= dt; if (this.talkT <= 0 && !ui.busy && !v) { this.talkT = 16 + Math.random() * 16; const p = G.crowd.nearestPed(pp, 10); if (p && !p.goto) { const k = Math.random() * TALK.length | 0; bubble(p.ch.root.position, L(TALK[k]), 4); if (k === 7) p.seeker = G.time; } }
     // changement de quartier
-    const i = this.at(pp.x, pp.z); if (i !== this.cur) { this.cur = i; this.shown = -1; if (G.time - (this.zt || -99) > 8 && !ui.busy) { this.zt = G.time; this.card(i); } }
+    const w = G.world, large = !!w.shore && pp.z - w.shoreZ(pp.x) > 26; if (large !== this.large) { this.large = large; if (large) { this.zt = G.time; if (!ui.busy) this.golfe(); } else this.cur = -1; }
+    const i = this.at(pp.x, pp.z); if (i !== this.cur && !large) { this.cur = i; this.shown = -1; if (G.time - (this.zt || -99) > 8 && !ui.busy) { this.zt = G.time; this.card(i); } }
     this.ht = (this.ht || 0) - dt; if (this.ht <= 0) { this.ht = 0.4; this.hud(); }
   }
+  golfe() { const el = document.getElementById('zone'); if (!el) return; el.innerHTML = `<b>${L(['Golfe de Guinée', 'Gulf of Guinea'])}</b><span>${esc(L([`Au large de ${this.G.world.cityName()}`, `Off ${this.G.world.cityName()}`]))}</span>`; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); }
   card(i) { const el = document.getElementById('zone'); if (!el) return; const v = Math.round(this.val[i]); el.innerHTML = `<b>${esc(this.name(i))}</b><span>${esc(this.G.world.cityName())} · ${L(['Lumière', 'Light'])} ${v} %</span>`; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); }
 }

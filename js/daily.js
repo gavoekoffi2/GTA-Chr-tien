@@ -8,6 +8,7 @@ const C = [ // clé suivie, objectif, texte, récompense
   ['deed', 3, '🤲', ['Fais {n} bonnes actions', 'Do {n} good deeds'], 1500], ['light', 20, '☀', ['Apporte {n} points de Lumière aux quartiers', 'Bring {n} points of Light to the districts'], 1500], ['greet', 5, '👋', ['Salue {n} habitants', 'Greet {n} locals'], 800],
   ['photo', 2, '📸', ['Prends {n} photos de la ville', 'Take {n} photos of the city'], 800], ['pray', 2, '🙏', ['Prie {n} fois', 'Pray {n} times'], 1200], ['walk', 900, '🚶', ['Marche {n} m à pied', 'Walk {n} m on foot'], 900], ['ride', 3, '🛵', ['Transporte {n} clients', 'Carry {n} customers'], 1800],
   ['give', 500, '🎁', ['Donne {n} F à quelqu’un ou à un projet', 'Give {n} F to someone or a project'], 1000], ['pet', 1, '🐕', ['Prends soin d’un chien du quartier', 'Care for a neighbourhood dog'], 500], ['verse', 1, '📖', ['Lis la Parole du jour', 'Read today’s Word'], 700], ['wash', 1, '🫧', ['Lave ton véhicule', 'Wash your vehicle'], 600], ['smooth', 1200, '🕊', ['Conduis {n} m', 'Drive {n} m'], 900], ['courtesy', 2, '🚸', ['Laisse traverser {n} piétons', 'Let {n} pedestrians cross'], 1200], ['cargo', 2, '📦', ['Fais {n} livraisons ou lignes de bus', 'Do {n} deliveries or bus lines'], 1600], ['race', 1, '🏁', ['Termine le rallye du jour', 'Finish the rally of the day'], 1500],
+  ['fish', 25, '🐟', ['Pêche {n} kg de poisson', 'Catch {n} kg of fish'], 1500, () => S.mer && S.mer.libre && ['lome', 'cotonou', 'accra'].includes(S.city)],
   ['amen', 3, '💬', ['Réponds à {n} sujets de prière sur le téléphone', 'Answer {n} prayer requests on the phone'], 900],
 ];
 export const TROPHIES = {
@@ -16,6 +17,8 @@ export const TROPHIES = {
   animals: ['🦎', ['Ami des bêtes', 'Friend of animals'], ['Photographie cinq animaux différents', 'Photograph five different animals']], build: ['🧱', ['Bâtisseur', 'Builder'], ['Termine un projet pour le quartier', 'Complete a project for the district']], secret: ['🤫', ['Dans le secret', 'In secret'], ['Offre un projet sans y mettre ton nom (Mt 6:3)', 'Fund a project without your name on it (Mt 6:3)']],
   zebra: ['🚸', ['Après vous !', 'After you!'], ['Laisse traverser dix piétons', 'Let ten pedestrians cross']], dove: ['🕊', ['Lumière de la route', 'Light of the road'], ['5 km de conduite douce sans choc', '5 km of gentle driving without a bump']], cargo: ['📦', ['Porteur fidèle', 'Faithful carrier'], ['Dix livraisons', 'Ten deliveries']], busline: ['🚌', ['Ligne parfaite', 'Perfect line'], ['Trois étoiles sur une ligne de bus', 'Three stars on a bus line']], gold: ['🥇', ['Pilote en or', 'Golden driver'], ['Une médaille d’or au rallye', 'A gold medal in the rally']],
   snow: ['🫧', ['Plus blanc que neige', 'Whiter than snow'], ['Lave cinq fois un véhicule', 'Wash a vehicle five times']], wheels: ['🔑', ['Premier volant', 'First keys'], ['Achète un véhicule au garage', 'Buy a vehicle at the garage']], fleet10: ['🏁', ['Le parc complet', 'The full fleet'], ['Possède les dix véhicules', 'Own all ten vehicles']],
+  bapteme: ['🕊️', ['Nouvelle vie', 'New life'], ['Reçois le baptême dans la mer (Romains 6:4)', 'Be baptised in the sea (Romans 6:4)']],
+  parole: ['🎣', ['Sur ta parole', 'At thy word'], ['Avance en pleine eau avec Komlan (Luc 5)', 'Launch out into the deep with Komlan (Luke 5)']], tempete: ['⛈️', ['Même le vent et la mer', 'Even the wind and the sea'], ['Traverse la tempête (Marc 4)', 'Go through the storm (Mark 4)']], fish1: ['🐟', ['Première prise', 'First catch'], ['Remonte des poissons dans ton filet', 'Bring up fish in your net']], fish5: ['🐠', ['Toutes sortes de poissons', 'Fish of every kind'], ['Prends les cinq espèces', 'Catch all five species']], dauphin: ['🐬', ['La grande et vaste mer', 'The great and wide sea'], ['Navigue avec les dauphins', 'Sail with the dolphins']], tortue: ['🐢', ['Gardien de la mer', 'Keeper of the sea'], ['Libère une tortue prise dans un filet', 'Free a turtle caught in a net']],
   flood: ['🌧', ['La grande pluie', 'The great rain'], ['Secours le quartier inondé', 'Rescue the flooded district']], night: ['🎆', ['La Nuit de la Lumière', 'The Night of Light'], ['Remplis la place de l’Indépendance', 'Fill Independence Square']], streak: ['🔥', ['Fidèle sept jours', 'Faithful seven days'], ['Sept jours de défis', 'Seven days of challenges']],
 };
 const key = (d = new Date()) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`, num = d => Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
@@ -27,7 +30,7 @@ export class Daily {
     const n = num(new Date()); let D = S.daily; if (!D) D = S.daily = { n: 0, list: [], streak: 0, grace: 1, last: 0 }; if (!S.trophies) S.trophies = {};
     if (D.n !== n) { // nouveau vrai jour : une absence d'un jour est pardonnée, la série ne fait jamais honte
       if (D.last) { const gap = n - D.last; if (gap === 2 && D.grace > 0) { D.grace--; this.graced = true; } else if (gap > 2) { D.streak = 0; D.grace = 1; } }
-      const r = rnd(n * 7919 % 2147483646 + 1), pool = C.slice(); for (let i = 0; i < 5; i++) r(); D.list = []; while (D.list.length < 3) { const c = pool.splice(r() * pool.length | 0, 1)[0]; D.list.push({ k: c[0], v: 0, ok: false }); } D.n = n; D.read = false; save(); }
+      const r = rnd(n * 7919 % 2147483646 + 1), pool = C.filter(c => !c[5] || c[5]()); for (let i = 0; i < 5; i++) r(); D.list = []; while (D.list.length < 3) { const c = pool.splice(r() * pool.length | 0, 1)[0]; D.list.push({ k: c[0], v: 0, ok: false }); } D.n = n; D.read = false; save(); }
   }
   def(q) { return C.find(c => c[0] === q.k); }
   verse() { const k = Object.keys(VERSES); return k[(S.daily.n * 13 + 5) % k.length]; }
@@ -38,7 +41,12 @@ export class Daily {
   check() {
     const D = S.daily; if (!D.list.every(q => q.ok) || D.last === D.n) return; D.last = D.n; D.streak++; if (D.streak % 7 === 0) D.grace = Math.min(2, D.grace + 1); const b = 1000 + Math.min(7, D.streak) * 500; S.money += b; this.G.banner(L(['Trois défis réussis !', 'Three challenges done!']), L([`Série : ${D.streak} jour(s) · +${money(b)}`, `Streak: ${D.streak} day(s) · +${money(b)}`]), true, 4600); audio.sfx('grade'); if (D.streak >= 7) this.trophy('streak'); this.G.refreshHud(); save();
   }
-  trophy(id) { if (!S.trophies) S.trophies = {}; if (S.trophies[id] || !TROPHIES[id]) return; S.trophies[id] = 1; const t = TROPHIES[id]; setTimeout(() => { this.G.banner(`${t[0]} ${L(t[1])}`, L(['Trophée débloqué', 'Trophy unlocked']), true, 3800); audio.sfx('win'); }, 900); save(); }
+  trophy(id) { if (!S.trophies) S.trophies = {}; if (S.trophies[id] || !TROPHIES[id]) return; S.trophies[id] = 1; (this.file = this.file || []).push(TROPHIES[id]); this.tf = 0.9; save(); }
+  // un trophée attend son tour : jamais par-dessus un film, un dialogue ou une autre bannière
+  vitrine(dt) {
+    const V = this.vu, T = performance.now(); if (V && (ui.busy || T > V.fin)) { this.vu = null; if (ui.busy && V.fin - T > 900) { this.file.unshift(V.t); this.G.banner.cache(); } } // une fenêtre s'ouvre : le trophée attend son tour
+    if (!this.file || !this.file.length) return; if (ui.busy || this.G.cinema.shot || performance.now() < (this.G.banner.fin || 0)) { this.tf = Math.max(this.tf, 1.6); return; } if ((this.tf -= dt) > 0) return; const t = this.file.shift(); this.G.banner(`${t[0]} ${L(t[1])}`, L(['Trophée débloqué', 'Trophy unlocked']), true, 3800); this.vu = { t, fin: performance.now() + 3800 }; audio.sfx('win');
+  }
   checkAlbum() { const a = Object.keys(S.album || {}); if (a.filter(k => k.startsWith('lome:')).length >= 7) this.trophy('album'); if (a.filter(k => k.startsWith('a:')).length >= 5) this.trophy('animals'); }
   async readVerse() { const k = this.verse(), D = S.daily; if (!S.verses.includes(k)) S.verses.push(k); await ui.read(VERSES[k], L(['Le verset du jour :', 'Verse of the day:'])); if (!D.read) { D.read = true; this.track('verse', 1); this.G.reward({ wisdom: 2 }); } save(); }
   html() {
@@ -48,6 +56,7 @@ export class Daily {
   }
   bind(box, close) { const b = box.querySelector('[data-dl]'); if (b) b.onclick = () => { close(); this.readVerse(); }; }
   update(dt, playing) {
+    if (playing || this.vu) this.vitrine(dt);
     if (!playing) return; this.t += dt; const G = this.G, p = G.player, c = { greet: S.greeted || 0, give: S.given || 0, ride: S.jobs || 0 }; if (this.cnt) for (const k in c) if (c[k] > this.cnt[k]) this.track(k, c[k] - this.cnt[k]); this.cnt = c;
     if (!p.vehicle) { if (this.wl) { const d = Math.hypot(p.pos.x - this.wl[0], p.pos.z - this.wl[1]); if (d < 3) { S.walked = (S.walked || 0) + d; this.wk = (this.wk || 0) + d; if (this.wk > 10) { this.track('walk', this.wk); this.wk = 0; } } } this.wl = [p.pos.x, p.pos.z]; } else this.wl = null;
     if (this.graced && !ui.busy) { this.graced = false; ui.toast(L(['🕊 Tu as manqué un jour : ta série est gardée. « Ses compassions se renouvellent chaque matin. » — Lamentations 3:22-23', '🕊 You missed a day: your streak is kept. “His compassions fail not; they are new every morning.” — Lamentations 3:22-23']), true, 8000); }

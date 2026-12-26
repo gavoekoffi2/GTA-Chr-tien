@@ -11,13 +11,14 @@ export const Z = {
   zOrg: V(new THREE.Vector4(0, 0, 0, 0)),       // origine et échelle des deux cartes
   zGeo: V(new THREE.Vector4(3, 9, 0, 0)),       // décalage le long de la normale (m), hauteur moyenne du bâti, force des lampadaires, ombres lointaines
   zBnc: C(), zFac: C(), zSkyI: V(1),            // rebond du sol, lumière renvoyée par les façades
+  zFeu: V(new THREE.Vector4(0, 0, 0, 0)),       // une lampe-tempête : position dans la ville et force
   zHaze: V(DARK), zAir: V(new THREE.Vector4(0.0006, 0.012, 900, 0)), // densité, décroissance avec l'altitude, distance de fondu
   zTone: V(new THREE.Vector4(1.3, 1.3, 1.05, 0)), zTint: V(new THREE.Vector3(1, 1, 1)), zRef: V(0), // contraste, saturation, gain, voile ; reflets de ville
 };
 export const bind = sh => { Object.assign(sh.uniforms, Z); return sh; };
 
 const PARS = /* glsl */`
-uniform sampler2D zT1,zT2; uniform vec4 zOrg,zGeo; uniform vec3 zBnc,zFac; uniform float zRef;
+uniform sampler2D zT1,zT2; uniform vec4 zOrg,zGeo,zFeu; uniform vec3 zBnc,zFac; uniform float zRef;
 vec4 zzT(vec3 p,vec3 n){ return texture2D(zT1,(p.xz+n.xz*zGeo.x-zOrg.xy)*zOrg.zw); }
 `;
 
@@ -72,7 +73,8 @@ export function installShading(tier) {
   #if defined( RE_IndirectDiffuse )
   { float zv=mix(zzA.g,1.,clamp(zzP.y/zGeo.y,0.,1.)*.85), zu=.5+.5*zzN.y; irradiance*=mix(.3,1.,zv); iblIrradiance=iblIrradiance*mix(.16,1.,zv)+zFac*(1.-zv)*(1.-.35*zzN.y);
     iblIrradiance+=zBnc*zzA.b*(1.-zu*.82)*(1.-.55*clamp(zzP.y/26.,0.,1.));
-    if(zGeo.z>.004){ vec3 zl=texture2D(zT2,(zzP.xz+zzG.xz*2.6-zOrg.xy)*zOrg.zw).rgb*zGeo.z; float zy=zzP.y; iblIrradiance+=zl*(zzN.y>0.?mix(.62,1.,zzN.y):mix(.62,.2,-zzN.y))*(1.-smoothstep(4.6,9.5,zy)); } }
+    if(zGeo.z>.004){ vec3 zl=texture2D(zT2,(zzP.xz+zzG.xz*2.6-zOrg.xy)*zOrg.zw).rgb*zGeo.z; float zy=zzP.y; iblIrradiance+=zl*(zzN.y>0.?mix(.62,1.,zzN.y):mix(.62,.2,-zzN.y))*(1.-smoothstep(4.6,9.5,zy)); }
+    if(zFeu.w>.004){ vec3 zf=zFeu.xyz-zzP; float zd=dot(zf,zf); iblIrradiance+=vec3(1.,.55,.23)*zFeu.w*(.22+.78*max(0.,dot(zf*inversesqrt(zd+1e-4),zzN)))/(1.+zd*.5); } }
   #endif
   #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
   { vec3 zr=transformNormalByInverseViewMatrix(reflect(-geometryViewDir,geometryNormal),viewMatrix);

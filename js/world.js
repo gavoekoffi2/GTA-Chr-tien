@@ -573,7 +573,7 @@ export class World {
     for (const p of this.rivers) for (let i = 0; i < p.length - 2; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - p[i]) * dx + (z - p[i + 1]) * dz) / L2)), cx = p[i] + dx * t, cz = p[i + 1] + dz * t, d = Math.hypot(x - cx, z - cz); if (d < bd) { bd = d; best = [cx, cz, d]; } }
     if (!best || this.onRoad(x, z)) return null; const d = best[2] || 1; return { x: best[0] + (x - best[0]) / d * (R + 0.2), z: best[1] + (z - best[1]) / d * (R + 0.2) };
   }
-  free(x, z, r = 0.6) { return this.segDist(x, z, r) >= r && !this.inside(x, z) && (!this.shore || z < this.shoreZ(x) - 1) && !this.riverHit(x, z); }
+  free(x, z, r = 0.6, mer) { return this.segDist(x, z, r) >= r && !this.inside(x, z) && (mer || !this.shore || z < this.shoreZ(x) - 1) && !this.riverHit(x, z); }
   freeNear(x, z, r = 0.8) { if (this.free(x, z, r)) return { x, z }; for (let d = 1.5; d < 60; d += 1.5) for (let k = 0; k < 10; k++) { const a = k * 0.628 + d, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; if (this.free(px, pz, r)) return { x: px, z: pz }; } return { x, z }; }
   // repousse un cercle hors des murs ; renvoie true s'il y a eu contact
   resolve(pos, r) {

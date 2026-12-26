@@ -43,7 +43,7 @@ function planche(en, eu, e) { // image commune : huit pagnes, huit enseignes, bo
 }
 // coques peintes : bandes vives, motifs et paroles de foi, comme sur les vraies pirogues du golfe
 const COQUES = [['#1f5f9e', '#f2c230', '#f4efe2', '#c8321f', 'DIEU EST GRAND', 'GOD IS GREAT'], ['#c8321f', '#f4efe2', '#1c1c20', '#f2c230', 'PSAUME 23', 'PSALM 23'], ['#1b7a52', '#f4efe2', '#f2c230', '#17355f', 'JÉSUS EST LE CHEMIN', 'JESUS IS THE WAY'], ['#f0b429', '#17355f', '#f4efe2', '#c8321f', 'LA PAIX DU SEIGNEUR', 'PEACE OF THE LORD']];
-function coque(k, en) {
+export function coque(k, en) {
   const c = document.createElement('canvas'), W = c.width = 1024, H = c.height = 256, g = c.getContext('2d'), P = COQUES[k]; let sd = 31 + k * 7; const r = () => (sd = sd * 16807 % 2147483647) / 2147483647; g.fillStyle = '#8d6a48'; g.fillRect(0, 0, W, H); for (let i = 0; i < 260; i++) { g.globalAlpha = 0.16; g.fillStyle = r() < 0.5 ? '#5d432c' : '#b18d64'; g.fillRect(r() * W, H * 0.7 + r() * H * 0.3, 60 + r() * 200, 1 + r() * 2); } g.globalAlpha = 1;
   g.fillStyle = P[0]; g.fillRect(0, 0, W, H * 0.7); g.fillStyle = P[1]; g.fillRect(0, 8, W, 16); g.fillStyle = P[2]; g.fillRect(0, 30, W, 7); g.fillStyle = P[3]; g.fillRect(0, H * 0.56, W, 20); g.fillStyle = P[2]; g.fillRect(0, H * 0.56 + 24, W, 6); g.fillStyle = '#17181a'; g.fillRect(0, H * 0.7, W, 5);
   for (let i = 0; i < 9; i++) for (const s of [0, 1]) { const x = s ? W - 30 - i * 26 : 30 + i * 26, y = 90; g.fillStyle = P[1 + i % 3]; g.beginPath(); g.moveTo(x, y - 34); g.lineTo(x + 12, y); g.lineTo(x, y + 34); g.lineTo(x - 12, y); g.fill(); g.fillStyle = P[(2 + i) % 4]; g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill(); }
@@ -53,7 +53,7 @@ function coque(k, en) {
 
 // ---------- matière : la couleur du sommet porte aussi la nature (peint au choix, brillant, ampoule) ----------
 const NUIT = { value: 0 };
-function matiere(map, cle) {
+export function matiere(map, cle) {
   const m = new THREE.MeshStandardMaterial({ map, vertexColors: true, side: THREE.DoubleSide, roughness: 0.88 });
   m.onBeforeCompile = sh => { bind(sh); sh.uniforms.zNuit = NUIT; sh.uniforms.zWet = U.wet;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float lum; varying vec3 vMt;').replace('#include <color_vertex>', `

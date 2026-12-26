@@ -57,7 +57,7 @@ const KINDS = {
 };
 const N = 2600, BOX = [46, 26, 46];
 export const weather = {
-  kind: 'clear', left: 260, cloud: 0.12, rain: 0, dust: 0, wet: 0, flash: 0, bolt: 12, locked: false, KINDS,
+  kind: 'clear', left: 260, cloud: 0.12, rain: 0, dust: 0, noir: 0, sombre: null, wet: 0, flash: 0, bolt: 12, locked: false, KINDS,
   init(G) {
     this.G = G;
     // rideau de pluie : segments dans une boîte qui suit la caméra
@@ -75,7 +75,7 @@ export const weather = {
       fragmentShader: 'uniform float a; varying float k; void main(){ vec2 p=gl_PointCoord-vec2(.5,.78); float g=0.; for(int i=0;i<4;i++){ float s=(float(i)-1.5)*.34; vec2 o=vec2(s*k*.95,-(k*(1.-k))*(1.55-abs(s)*1.1)); g+=smoothstep(.1,.02,length(p-o)); } gl_FragColor=vec4(.62,.68,.76,min(g,1.)*a*.34*(1.-k)); }' });
     this.spl = new THREE.Points(sg, this.sm); this.spl.frustumCulled = false; this.spl.visible = false; G.scene.add(this.spl);
   },
-  set(kind, secs = 240, instant) { this.kind = kind; this.left = secs; if (instant) { const k = KINDS[kind]; this.cloud = k.cloud; this.rain = k.rain; this.dust = k.dust; this.wet = k.rain ? 1 : 0; if (this.G.forceSky) this.G.forceSky(); } },
+  set(kind, secs = 240, instant) { this.kind = kind; this.left = secs; if (instant) { const k = KINDS[kind]; this.cloud = k.cloud; this.rain = k.rain; this.dust = k.dust; this.noir = kind === 'storm' ? this.sombre ?? 0.35 : 0; this.wet = k.rain ? 1 : 0; if (this.G.forceSky) this.G.forceSky(); } },
   pick() {
     const m = new Date().getMonth(), afr = !this.G.world.cfg.style, dry = m === 11 || m <= 1, r = Math.random();
     if (!afr) return r < 0.4 ? 'clear' : r < 0.75 ? 'cloudy' : 'rain';
@@ -84,6 +84,7 @@ export const weather = {
   update(dt, playing) {
     const G = this.G, k = KINDS[this.kind], s = Math.min(1, dt * 0.12);
     if (playing && !this.locked) { this.left -= dt; if (this.left <= 0) { let n = this.pick(); if (n === this.kind) n = 'clear'; this.kind = n; this.left = n === 'clear' ? 240 + Math.random() * 260 : 110 + Math.random() * 130; } }
+    { const n = this.kind === 'storm' ? this.sombre ?? 0.35 : 0; this.noir += Math.sign(n - this.noir) * Math.min(Math.abs(n - this.noir), dt * 0.09); } // noirceur du ciel d'orage
     this.cloud += (k.cloud - this.cloud) * s; this.dust += (k.dust - this.dust) * s; const rt = this.cloud > 0.6 || !k.rain ? k.rain : 0; this.rain += Math.sign(rt - this.rain) * Math.min(Math.abs(rt - this.rain), dt * 0.14); this.wet += Math.sign((this.rain > 0.12 ? 1 : 0) - this.wet) * Math.min(Math.abs((this.rain > 0.12 ? 1 : 0) - this.wet), dt * (this.rain > 0.12 ? 0.07 : 0.015));
     const u = this.rm.uniforms; u.t.value = (u.t.value + dt) % 1000; u.c.value.copy(G.player.cam.position); u.a.value = Math.min(1, this.rain * 1.3) * (0.5 + 0.5 * (1 - (G.night || 0))); this.sm.uniforms.h.value = innerHeight * (G.quality === 'high' ? 1.4 : 1);
     this.lines.visible = this.rain > 0.02; this.lines.geometry.setDrawRange(0, Math.round(N * (G.quality === 'low' ? 0.4 : 1) * Math.min(1, 0.35 + this.rain * 0.65)) * 2); this.spl.visible = this.rain > 0.05 && G.quality !== 'low';

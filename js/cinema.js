@@ -32,11 +32,21 @@ export class Cinema {
   bars(on) { document.body.classList.toggle('cine', on); }
 
   // ---------- dialogues ----------
-  speak(who, open) { // appelé par ui à chaque réplique / choix
-    const G = this.G; if (G.state !== 'play' || !G.world || this.shot || this.photo || S.settings.cine === false) return;
+  // celui ou celle qui porte ce nom, pour faire vivre son visage
+  parleur(who) {
+    const G = this.G, pl = G.player, nom = s => (Array.isArray(s.name) ? L(s.name) : s.name); if (who === (S.name || '') || who === L(['Moi', 'Me'])) return pl.ch; if (G.mate && G.mate.ch && who === G.mate.name) return G.mate.ch;
+    const bord = pl.vehicle && pl.vehicle.gens; if (bord && bord[who]) return bord[who]; let best = null, bd = 6.5; const D = r => Math.hypot(r.position.x - pl.pos.x, r.position.z - pl.pos.z);
+    for (const s of G.crowd.statics) { const d = D(s.ch.root); if (nom(s) === who && d < 14) return s.ch; if (s.ch.root.visible && d < bd) { bd = d; best = s.ch; } } for (const p of G.crowd.peds) { const d = D(p.ch.root); if (p.ch.root.visible && d < bd) { bd = d; best = p.ch; } } return best;
+  }
+  levres(who, open, text) {
+    if (this.voix && this.voix.vis) this.voix.vis.tait(); this.voix = null; if (!open || !text || /^📱/.test(who || '')) return; const me = this.G.player.ch, c = this.parleur(who); if (!c || !c.vis) return;
+    if (c !== me) this.der = c; else if (this.der && !this.der.root.parent) this.der = null; this.voix = c; this.oreille = c !== me ? me : this.der; c.vis.dit(text); if (this.oreille && this.oreille.vis) this.oreille.vis.humeur(text, 7);
+  }
+  speak(who, open, text) { // appelé par ui à chaque réplique / choix
+    const G = this.G; if (G.state === 'play' && G.world && G.player) this.levres(who, open, text); if (G.state !== 'play' || !G.world || this.shot || this.photo || S.settings.cine === false) return;
     if (!open) { this.endT = G.time + 0.25; return; } if (/^📱/.test(who || '')) return;
     this.endT = 0; const pl = G.player, me = who === (S.name || '') || who === L(['Moi', 'Me']);
-    this.bars(true); if (pl.vehicle) { this.dlg = this.dlg && this.dlg.veh ? this.dlg : { veh: pl.vehicle, t: 0, side: Math.random() < 0.5 ? 1 : -1 }; return; }
+    this.bars(true); if (pl.vehicle) { this.dlg = this.dlg && this.dlg.veh ? this.dlg : { veh: pl.vehicle, t: 0, side: Math.random() < 0.5 ? 1 : -1 }; this.dlg.who = me ? null : who; return; }
     let best = null, bd = 6.5; const scan = r => { const d = Math.hypot(r.position.x - pl.pos.x, r.position.z - pl.pos.z); if (r.visible && d < bd && d > 0.3) { bd = d; best = r; } };
     const mt = G.mate && G.mate.ch && !G.mate.riding && who === G.mate.name ? G.mate.ch.root : null; if (mt) { best = mt; bd = 0; }
     if (bd) for (const s of G.crowd.statics) if (s.name && (Array.isArray(s.name) ? L(s.name) : s.name) === who && s.ch.root.visible && Math.hypot(s.x - pl.pos.x, s.z - pl.pos.z) < 8) { best = s.ch.root; bd = 0; break; }
@@ -56,7 +66,7 @@ export class Cinema {
     const d = this.dlg, G = this.G, w = G.world, P = G.player.pos, N = d.npc.position, me = d.speaker === 'me', from = me ? N : P, to = me ? P : N; let dx = to.x - from.x, dz = to.z - from.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
     const wide = d.n === 1, back = wide ? 1.9 : 0.75, lat = wide ? 1.35 : 0.62, tries = [];
     for (const s of [d.side, -d.side]) for (const k of [1, 0.6, 0.3]) tries.push([from.x - dx * back * k - dz * lat * s, from.z - dz * back * k + dx * lat * s, s]);
-    let q = tries.find(t => w.free(t[0], t[1], 0.22)); if (!q) q = tries[2]; d.side = q[2]; const small = me ? 1 : clamp(d.npc.children[0] ? 1 : 1, 0.7, 1);
+    const mer = w.shore && P.z > w.shoreZ(P.x); let q = mer ? tries[0] : tries.find(t => w.free(t[0], t[1], 0.22)); if (!q) q = tries[2]; d.side = q[2]; const small = me ? 1 : clamp(d.npc.children[0] ? 1 : 1, 0.7, 1);
     d.pos = V().set(q[0], P.y + (wide ? 1.72 : 1.63), q[1]); d.look = V().set(to.x + dz * 0.1 * d.side, 0, to.z - dx * 0.1 * d.side); const kid = !me && d.npc.userData.h ? d.npc.userData.h / 1.72 : 1; d.look.y = P.y + 1.58 * kid - Math.hypot(q[0] - to.x, q[1] - to.z) * 0.125; d.dir = V().subVectors(d.look, d.pos).normalize();
     if (Math.hypot(from.x - to.x, from.z - to.z) < 0.9) d.pos.addScaledVector(d.dir, -0.4);
   }
@@ -74,8 +84,13 @@ export class Cinema {
   // Prière filmée : têtes inclinées, mains jointes, la caméra s'approche lentement
   prayer(on) {
     const G = this.G, pl = G.player, mt = G.mate, near = () => [pl.ch, mt && mt.ch && !mt.riding && mt.p.distanceTo(pl.pos) < 4 ? mt.ch : null].filter(Boolean);
-    if (!on) { if (this.prT == null) return false; this.prT = null; this.endShot(); near().forEach(c => c.pray(false)); return true; }
-    if (!pl || !pl.ch || pl.vehicle || this.shot || G.state !== 'play') return false; const w = G.world, P = pl.pos, h = pl.ch.root.rotation.y; this.prT = G.time; pl.override = null; near().forEach(c => c.pray(true));
+    if (!on) { if (this.prT == null) return false; this.prT = null; this.endShot(); (this.aBord || near()).forEach(c => { c.pray(false); if (c.vis) c.vis.sourire(5, 0.7); }); this.aBord = null; return true; }
+    if (!pl || !pl.ch || this.shot || G.state !== 'play') return false; const B = pl.vehicle; if (B && !B.mer) return false;
+    if (B) { // prier en mer : tout le monde à bord joint les mains, la caméra balance avec les vagues
+      const V3 = V(), E = G.world.eau, q = this.prB || { a: 0.62, r: 4.6, dr: 1.3, y: 2.05 }, a = B.heading + q.a; this.prT = G.time; this.aBord = [pl.ch, ...Object.values(B.gens), mt && mt.riding === B ? mt.ch : null].filter(Boolean); this.aBord.forEach(c => c.pray(true));
+      this.play([{ d: 9999, fn: (t, c) => { const u = ease(Math.min(1, (G.time - (this.prT ?? G.time)) / 11)), r = q.r - u * q.dr, b = a + u * 0.3; if (q.l !== undefined) { const o = B.pt(q.l); V3.set(o.x, 0, o.z); } else pl.ch.bone('Bip01_Head').getWorldPosition(V3); const x = V3.x + Math.sin(b) * r, z = V3.z + Math.cos(b) * r; c.position.set(x, Math.max(B.yc + q.y, E.h(x, z) + 0.7), z); c.lookAt(V3.x, B.yc + (q.l !== undefined ? 1.15 : 1.45), V3.z); } }], false); return true;
+    }
+    const w = G.world, P = pl.pos, h = pl.ch.root.rotation.y; this.prT = G.time; pl.override = null; near().forEach(c => c.pray(true));
     let a = h + 0.7; for (const o of [0.7, -0.7, 1.15, -1.15, 0.2, 1.7, -1.7, 2.5]) if ([1.2, 2.2, 3.4].every(r => w.free(P.x + Math.sin(h + o) * r, P.z + Math.cos(h + o) * r, 0.35))) { a = h + o; break; }
     this.play([{ d: 9999, fn: (t, c) => { const u = ease(Math.min(1, (G.time - (this.prT ?? G.time)) / 9)), r = 3.3 - u * 0.9, b = a + u * 0.22; c.position.set(P.x + Math.sin(b) * r, P.y + 1.35 + u * 0.12, P.z + Math.cos(b) * r); c.lookAt(P.x, P.y + 1.02, P.z); } }], false); return true;
   }
@@ -129,22 +144,23 @@ export class Cinema {
   }
 
   // ---------- caméra ----------
-  update(dt) { const r = this.prise(dt); this.nettete(dt); return r; } // renvoie true si la caméra est prise en charge ici
+  update(dt) { const a = this.voix, b = this.oreille; if (a && b && a.vis && b.vis) { a.vis.regarde(b, 0.4); b.vis.regarde(a, 0.4); } const r = this.prise(dt); this.nettete(dt); return r; } // renvoie true si la caméra est prise en charge ici
   nettete(dt) { // mise au point : le visage de celui qui parle reste net, le reste se fond
     const f = this.G.fx, c = this.G.cam, P = this.G.player && this.G.player.pos; if (!f || !P) return; const pl = this.shot && this.shot.list[this.shot.i], vu = Math.hypot(c.position.x - P.x, c.position.y - P.y - 1.35, c.position.z - P.z); let d = 0, k = 0;
-    if (this.dlg && !this.dlg.veh && this.dlg.look) { d = c.position.distanceTo(this.dlg.look); k = 1; } else if (this.photo) { d = vu; k = 0.5; } else if (this.prT != null) { d = vu; k = 0.9; } else if (pl && pl.foc) { d = pl.foc === true ? vu : pl.foc(c); k = pl.dof || 0.8; }
+    if (this.dlg && this.dlg.look) { d = c.position.distanceTo(this.dlg.look); k = 1; } else if (this.photo) { d = vu; k = 0.5; } else if (this.prT != null) { d = vu; k = 0.9; } else if (pl && pl.foc) { d = pl.foc === true ? vu : pl.foc(c); k = pl.dof || 0.8; }
     if (k) f.foc = f.dof < 0.05 || Math.abs(d - f.foc) > 2 ? d : f.foc + (d - f.foc) * Math.min(1, dt * 6); f.dof += (k - f.dof) * Math.min(1, dt * 6); if (!k && f.dof < 0.02) f.dof = 0;
   }
   prise(dt) {
     const G = this.G, c = G.cam; if (!this.f0) this.f0 = c.fov; // focale : plus longue en dialogue, plus large avec la vitesse
-    const v0 = G.player && G.player.vehicle, tf = this.dlg && !this.dlg.veh ? this.f0 * 0.64 : this.f0 + (this.active || !v0 ? 0 : clamp((Math.abs(v0.speed) - 7) * 0.8, 0, 13)), cut = this.dlg && !this.dlg.veh || this.shot || c.fov < this.f0 - 0.5; if (!this.photo && Math.abs(tf - c.fov) > 0.05) { c.fov = cut ? tf : c.fov + (tf - c.fov) * Math.min(1, dt * 2.4); c.updateProjectionMatrix(); }
-    if (this.photo) { const p = this.photo, P = G.player.pos, cp = Math.cos(p.pitch), h = P.y + p.h; let dd = p.dist; for (let s = 0.6; s <= p.dist; s += 0.5) if (h + Math.sin(p.pitch) * s < 12 && !G.world.free(P.x + Math.sin(p.yaw) * cp * s, P.z + Math.cos(p.yaw) * cp * s, 0.2)) { dd = Math.max(1, s - 0.4); break; } c.position.set(P.x + Math.sin(p.yaw) * cp * dd, Math.max(0.3, h + Math.sin(p.pitch) * dd), P.z + Math.cos(p.yaw) * cp * dd); c.lookAt(P.x, h, P.z); return true; }
+    const v0 = G.player && G.player.vehicle, seul = this.dlg && (!this.dlg.veh || (this.dlg.veh.mer && this.dlg.look)), tf = seul ? this.f0 * 0.64 : this.f0 + (this.active || !v0 ? 0 : clamp((Math.abs(v0.speed) - 7) * 0.8, 0, 13)), cut = seul || this.shot || c.fov < this.f0 - 0.5; if (!this.photo && Math.abs(tf - c.fov) > 0.05) { c.fov = cut ? tf : c.fov + (tf - c.fov) * Math.min(1, dt * 2.4); c.updateProjectionMatrix(); }
+    if (this.photo) { const p = this.photo, P = G.player.pos, cp = Math.cos(p.pitch), mer = v0 && v0.mer, h = (mer ? v0.yc : P.y) + p.h; let dd = p.dist; if (!mer) for (let s = 0.6; s <= p.dist; s += 0.5) if (h + Math.sin(p.pitch) * s < 12 && !G.world.free(P.x + Math.sin(p.yaw) * cp * s, P.z + Math.cos(p.yaw) * cp * s, 0.2)) { dd = Math.max(1, s - 0.4); break; } c.position.set(P.x + Math.sin(p.yaw) * cp * dd, Math.max(mer ? -9 : 0.3, h + Math.sin(p.pitch) * dd), P.z + Math.cos(p.yaw) * cp * dd); if (mer) c.position.y = Math.max(c.position.y, G.world.eau.h(c.position.x, c.position.z) + 0.6); c.lookAt(P.x, h, P.z); return true; }
     if (this.shot) { const s = this.shot, q = s.list[s.i]; s.t += dt; q.fn(Math.min(1, s.t / q.d), c); if (s.t >= q.d) { s.i++; s.t = 0; if (s.i >= s.list.length) this.endShot(); else this.title(s.list[s.i]); } return true; }
     if (this.dlg) {
       if (this.endT && G.time > this.endT) { this.dlg = null; this.endT = 0; this.bars(false); G.player.first = true; return false; }
-      const d = this.dlg; d.t += dt; if (d.veh) { const v = d.veh, h = v.heading + 0.62 * d.side, r = v.isMoto ? 3.1 : 5.2; c.position.set(v.pos.x + Math.sin(h) * r, v.pos.y + 1.7, v.pos.z + Math.cos(h) * r); c.lookAt(v.pos.x, v.pos.y + 1.15, v.pos.z); return true; }
+      const d = this.dlg; d.t += dt; if (d.veh && d.veh.plan && d.veh.plan(c, d)) return true; if (d.veh) { const v = d.veh, h = v.heading + 0.62 * d.side, r = v.isMoto ? 3.1 : 5.2; c.position.set(v.pos.x + Math.sin(h) * r, v.pos.y + 1.7, v.pos.z + Math.cos(h) * r); c.lookAt(v.pos.x, v.pos.y + 1.15, v.pos.z); return true; }
       if (!d.pos) { this.dlg = null; return false; } _b.copy(d.pos).addScaledVector(d.dir, Math.min(0.32, d.t * 0.035)); c.position.copy(_b); c.lookAt(d.look); return true;
     }
+    if (G.mer && G.mer.peche_ && G.mer.vue(c, dt)) return true;
     if (G.state === 'menu') { const w = G.world, lm = w.id === 'lome' ? { x: -773.7, z: 4.4 } : { x: w.poi('landmark').cx, z: w.poi('landmark').cz }; this.menuT += dt; const a = 2.2 + this.menuT * 0.045, r = 56 + Math.sin(this.menuT * 0.07) * 10; c.position.set(lm.x + Math.sin(a) * r, 11 + Math.sin(this.menuT * 0.05) * 5, lm.z + Math.cos(a) * r); c.lookAt(lm.x + Math.cos(a) * 9, 13, lm.z - Math.sin(a) * 9); return true; }
     return false;
   }
