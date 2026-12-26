@@ -24,8 +24,9 @@ const PRAISE = [
 ];
 export const CREDITS = 'Musique : Kevin MacLeod (incompetech.com), licence Creative Commons Attribution 4.0 — cantiques : Open Hymnal Project (domaine public).';
 
+import { Moteur } from './moteur.js';
 let ctx = null, master = null, noiseBuf = null;
-const env = { hum: null, waves: null, engine: null, engGain: null, engFilter: null };
+const env = { hum: null, waves: null };
 // Klaxons du garage. Airs du domaine public ; [note MIDI, durée en temps]
 export const HORNS = [
   { ic: '📯', n: ['D’origine', 'Original'], d: ['Simple et poli', 'Simple and polite'], p: 0 },
@@ -92,7 +93,6 @@ export const audio = {
     for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; }
     const loop = (freq, type, q) => { const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true; const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q; const g = ctx.createGain(); g.gain.value = 0; s.connect(f).connect(g).connect(master); s.start(); return g; };
     env.hum = loop(320, 'lowpass', 0.5); env.waves = loop(700, 'bandpass', 0.6); env.rain = loop(2600, 'highpass', 0.3); env.rain2 = loop(900, 'bandpass', 0.4);
-    const o = env.engine = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 50; const f = env.engFilter = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500; const g = env.engGain = ctx.createGain(); g.gain.value = 0; o.connect(f).connect(g).connect(master); o.start();
     this.hornT = 6;
   },
   beep(freq, t0, dur, vol = 0.1, type = 'triangle') {
@@ -119,6 +119,7 @@ export const audio = {
     if (h.air) { for (const f of h.air) this.pipe(f, 0, 0.85, 0.085); return; }
     if (moto) { this.beep(720, 0, 0.16, 0.16, 'square'); this.beep(720, 0.2, 0.2, 0.16, 'square'); } else { this.beep(415, 0, 0.42, 0.14, 'square'); this.beep(523, 0, 0.42, 0.12, 'square'); } },
 
+  moteur(dt, v, acc, autres, cam, on, wet) { if (!ctx || ctx.state !== 'running') return; if (!this.mot) this.mot = new Moteur(ctx, master); this.mot.update(dt, v, acc, autres, cam, on && this.enabled() && !this.ctxState.menu, wet); },
   update(dt) {
     const c = this.ctxState, on = this.enabled(), mode = this.musicMode();
     // volume de la musique : plus fort en véhicule, discret à pied, atténué pendant les dialogues
@@ -132,8 +133,6 @@ export const audio = {
     env.rain.gain.setTargetAtTime(on ? (c.rain || 0) * 1.5 * (c.menu ? 0.4 : 1) : 0, t, 0.5); env.rain2.gain.setTargetAtTime(on ? (c.rain || 0) * 0.22 * (c.menu ? 0.4 : 1) : 0, t, 0.5);
     // grillons la nuit, oiseaux le matin
     this.critT = (this.critT || 1) - dt; if (this.critT <= 0) { if (amb && c.night > 0.55 && !c.rain) { const f = 4300 + Math.random() * 500, n = 3 + Math.random() * 3 | 0; for (let i = 0; i < n; i++) this.beep(f, i * 0.055, 0.035, 0.007, 'sine'); this.critT = 0.35 + Math.random() * 0.7; } else if (amb && c.night < 0.35 && !c.rain) { const f = 2300 + Math.random() * 1500; for (let i = 0; i < 2 + Math.random() * 3; i++) this.beep(f * (1 + (i % 2) * 0.18), i * 0.12, 0.09, 0.006, 'sine'); this.critT = 2.5 + Math.random() * 5; } else this.critT = 2; }
-    const sp = Math.abs(c.speed), eg = amb && c.inVehicle ? (c.moto ? 0.05 : 0.035) + Math.min(0.04, sp * 0.003) : 0;
-    env.engGain.gain.setTargetAtTime(eg, t, 0.12); env.engine.frequency.setTargetAtTime((c.moto ? 62 : 38) + sp * (c.moto ? 9 : 5.5), t, 0.1); env.engFilter.frequency.setTargetAtTime(380 + sp * 60, t, 0.2); env.engine.type = c.moto ? 'square' : 'sawtooth';
     // klaxons lointains de la circulation
     this.hornT -= dt; if (this.hornT <= 0) { this.hornT = (c.africa ? 5 : 14) + Math.random() * 11; if (amb && c.night < 0.8) { const f = 600 + Math.random() * 300, vv = 0.012 + Math.random() * 0.02; this.beep(f, 0, 0.12, vv, 'square'); if (Math.random() < 0.6) this.beep(f, 0.18, 0.14, vv, 'square'); } }
   },

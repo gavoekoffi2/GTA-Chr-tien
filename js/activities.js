@@ -9,6 +9,8 @@ import { VERSES } from './content.js';
 import { audio } from './audio.js';
 import { fmt } from './economy.js';
 import { pulse } from './pulse.js';
+import { rng32 } from './world.js';
+import { buildCar, buildMoto } from './cars.js';
 
 const STOP = { stop: true };
 const D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -65,6 +67,13 @@ const LYRICS = [
   ['Que tout ce qui respire loue l’Éternel !', 'Let every thing that hath breath praise the LORD!'],
 ];
 
+// fantôme : ton meilleur passage du jour, translucide et doré
+class Fantome {
+  constructor(G, v, o) { this.G = G; this.d = o.d; const b = (v.isMoto ? buildMoto : buildCar)(...(v.isMoto ? [0xf5c542, {}, v.type] : [v.type, 0xf5c542, {}])); this.b = b; const m = this.m = new THREE.MeshBasicMaterial({ color: 0xffc64a, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false }); b.group.traverse(q => { if (q.isMesh) { q.material = m; q.castShadow = q.receiveShadow = false; q.layers.set(1); } }); G.scene.add(b.group); }
+  va(t) { const d = this.d, n = d.length / 3, u = Math.min(n - 1.001, t / 0.2), i = Math.max(0, u | 0) * 3, k = u - (u | 0), g = this.b.group; if (n < 2) return; const x = (d[i] + (d[i + 3] - d[i]) * k) / 8, z = (d[i + 1] + (d[i + 4] - d[i + 1]) * k) / 8; g.position.set(x, this.G.world.groundY(x, z), z); g.rotation.y = (d[i + 2] + (d[i + 5] - d[i + 2]) * k) / 100; }
+  dispose() { this.G.scene.remove(this.b.group); this.b.free(); this.m.dispose(); }
+}
+
 export class Activities {
   constructor(G) { this.G = G; this.spots = []; this.active = null; this.waiters = []; this.targets = []; this.timer = 0; this.event = null; this.nextEvent = 45 + Math.random() * 30; this.lent = []; this.extra = []; }
   get world() { return this.G.world; }
@@ -117,28 +126,30 @@ export class Activities {
 
   // ---------- 🏁 course de moto ----------
   async act_race(A) {
-    const G = this.G, w = this.world, pl = G.player; let v;
-    if (S.owned.moto && G.garage.ensure().two !== 'trike') { v = G.spawnOwn('moto'); v.fuel = Math.max(v.fuel, v.tank * 0.5); } else { const s = w.roadside(A.spot.x, A.spot.z, 6); v = this.lend('moto', 0x2f7fd6, s.x, s.z, s.h); }
+    const G = this.G, w = this.world, pl = G.player, gr = G.garage.ensure(), C = G.garage.cars, mine = Object.keys(gr.v).filter(k => !['trike', 'truck', 'bus', 'minibus'].includes(k)); let v;
+    if (mine.length) { let k = mine[0]; if (mine.length > 1) { const L3 = mine.slice(0, 4), q = await ui.choose(L(['Commissaire de course', 'Race marshal']), L(['Le même parcours pour toute la ville aujourd’hui. Avec quoi cours-tu ?', 'The same route for the whole city today. What will you race with?']), L3.map(m => `${C[m].n}`)); k = L3[q] || k; } gr[C[k].two ? 'two' : 'four'] = k; v = G.spawnOwn(C[k].two ? 'moto' : 'sedan'); v.fuel = Math.max(v.fuel, v.tank * 0.5); } else { const s = w.roadside(A.spot.x, A.spot.z, 6); v = this.lend('moto', 0x2f7fd6, s.x, s.z, s.h); }
     if (pl.vehicle) pl.exit(); pl.enter(v);
     const a0 = w.nearestMain(v.pos.x, v.pos.z), cand = w.nodesNear(v.pos.x, v.pos.z, 1100).filter(i => w.comp[i] === w.mainComp && D(w.nodes[i], v.pos) > 650);
-    let path = null; for (let k = 0; k < 8 && !path; k++) { const b = cand[Math.random() * cand.length | 0]; path = b !== undefined ? w.findPath(a0, b) : null; }
+    const dn = new Date(), jour = dn.getFullYear() * 372 + dn.getMonth() * 31 + dn.getDate(), al = rng32(jour * 7 + w.id.length * 131 + w.id.charCodeAt(0)); cand.sort((a, b) => a - b); let path = null; for (let k = 0; k < 14 && !path; k++) { const b = cand[al() * cand.length | 0]; path = b !== undefined ? w.findPath(a0, b) : null; }
     if (!path) return { ok: false, text: '…' };
     const cps = []; let acc = 0; for (let i = 1; i < path.length; i++) { acc += D(w.nodes[path[i]], w.nodes[path[i - 1]]); if (acc > 140 || i === path.length - 1) { cps.push(w.nodes[path[i]]); acc = 0; } }
-    const len = w.pathLength(path), limit = Math.round(len / 9 + 25);
+    const len = w.pathLength(path), limit = Math.round(len / (v.model.v * 0.46) + 24), or = Math.round(limit * 0.66), ar = Math.round(limit * 0.82), cle = `${w.id}${jour}${v.type}`;
+    const old = S.ghost && S.ghost.k === cle ? S.ghost : null, fant = old ? new Fantome(G, v, old) : null, film = []; if (fant) this.active.cleanup.push(() => fant.dispose());
+    showBanner(L(['Rallye du jour', 'Rally of the day']), `🥇 ${tm(or)}   🥈 ${tm(ar)}   🥉 ${tm(limit)}${old ? `   👻 ${tm(old.t)}` : ''}`, false, 3400); await this.sleep(1.6);
     this.objective = L(['Prépare-toi…', 'Get ready…']); await this.countdown();
     let left = limit, i = 0, el = 0; const ring = this.mark(makeMarker(0x5fb7f0)); ring.scale.set(3, 1, 3); const nxt = this.mark(makeMarker(0x5fb7f0, false)); nxt.scale.setScalar(2);
     const show = () => { ring.position.set(cps[i].x, 0, cps[i].z); const n2 = cps[i + 1]; nxt.visible = !!n2; if (n2) nxt.position.set(n2.x, 0, n2.z); this.targets = [cps[i]]; };
     show();
     const ok = await this.until(dt => {
-      left -= dt; el += dt; this.timer = left; this.objective = `${L(['Point de contrôle', 'Checkpoint'])} ${i + 1}/${cps.length}`;
+      left -= dt; el += dt; this.timer = left; this.objective = `${L(['Point de contrôle', 'Checkpoint'])} ${i + 1}/${cps.length} · ${el <= or ? '🥇' : el <= ar ? '🥈' : '🥉'}`; if (el >= film.length / 3 * 0.2) film.push(Math.round(v.pos.x * 8), Math.round(v.pos.z * 8), Math.round(v.heading * 100)); if (fant) fant.va(el);
       if (!this.inVeh(v)) this.objective = L(['Remonte sur la moto ! (F)', 'Get back on the bike! (F)']);
       if (left <= 0) return 'fail';
       if (this.inVeh(v) && D(pl.pos, cps[i]) < 9) { i++; audio.sfx('pick'); if (i >= cps.length) return 'win'; show(); }
       return false;
     });
     if (ok === 'fail') return { ok: false, text: t('timeUp') };
-    const rec = this.record('race', Math.round(el), true), money = Math.round(500 + 1000 * Math.max(0, left / limit) / 25) * 25;
-    return { ok: true, money, stats: { wisdom: 2 }, rec, text: `⏱ ${tm(el)}` };
+    const med = el <= or ? 2 : el <= ar ? 1 : 0, money = [600, 1100, 1800][med], rec = !old || el < old.t; if (rec) S.ghost = { k: cle, t: Math.round(el * 10) / 10, d: film }; S.records.race = Math.min(S.records.race || 1e9, Math.round(el)); if (G.daily) { G.daily.track('race', 1); if (med === 2) G.daily.trophy('gold'); }
+    return { ok: true, money, stats: { wisdom: 2 + med }, rec, text: `${['🥉', '🥈', '🥇'][med]} ${tm(el)}${old && !rec ? `  (👻 ${tm(old.t)})` : ''}` };
   }
 
   // ---------- 🚑 ambulancier ----------

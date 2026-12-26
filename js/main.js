@@ -15,6 +15,8 @@ import { Economy, PRICE, fmt } from './economy.js';
 import { Activities, showBanner } from './activities.js';
 import { Jobs } from './jobs.js';
 import { Garage } from './garage.js';
+import { Route } from './route.js';
+import { Tournees } from './tournees.js';
 import { audio, STATIONS, CREDITS } from './audio.js';
 import { Light } from './light.js';
 import { Cinema, spots } from './cinema.js';
@@ -102,7 +104,7 @@ const progress = (p, text) => { $('loadbar').style.width = Math.round(p * 100) +
 async function enterCity(id, spawn) {
   G.switching = true;
   clearBubbles(); for (const k of ['fauna', 'mate', 'build']) if (G[k]) { G[k].dispose(); G[k] = null; } if (G.light) G.light.dispose();
-  if (G.jobs) G.jobs.dispose(); if (G.act) G.act.dispose(); G.gps = null; G.gpsTarget = null;
+  if (G.tour) G.tour.dispose(); if (G.route) G.route.dispose(); if (G.jobs) G.jobs.dispose(); if (G.act) G.act.dispose(); G.gps = null; G.gpsTarget = null;
   if (G.missions) G.missions.dispose(); if (G.eco) G.eco.dispose(); if (G.crowd) G.crowd.dispose(); if (G.traffic) G.traffic.dispose(); if (G.passants) G.passants.dispose();
   if (G.player && G.player.vehicle) G.player.exit();
   for (const v of G.vehicles) v.dispose(); G.vehicles = []; for (const s of G.scrollItems) G.scene.remove(s.mesh); G.scrollItems = [];
@@ -121,7 +123,7 @@ async function enterCity(id, spawn) {
   if (!G.daily) { G.daily = new Daily(G); G.social = new Social(G); G.light = new Light(G); G.cinema = new Cinema(G); G.map = new BigMap(G); ui.onTalk = (who, open) => G.cinema.speak(who, open); } G.daily.setup(); G.light.setup();
   G.build = new Build(G); G.mate = new Mate(G); G.eco = new Economy(G); await G.eco.setup(); G.build.setup();
   G.act = new Activities(G); G.act.setup();
-  G.jobs = new Jobs(G); await G.jobs.setup();
+  G.jobs = new Jobs(G); await G.jobs.setup(); G.route = new Route(G); G.tour = new Tournees(G);
   G.missions = new Missions(G); G.social.setup(); G.switching = false; await G.missions.refresh(); await G.mate.setup(); progress(1);
   G.fauna = new Fauna(G); G.fauna.setup().catch(e => console.error(e));
   audio.ctxState.africa = !world.cfg.style;
@@ -286,7 +288,7 @@ function interact() {
   const pl = G.player, pp = pl.pos, inp = G.input, m = G.missions, w = G.world, eco = G.eco; let prompt = null, key = 'E';
   if (inp.take('KeyR')) audio.cycle(1);
   if (inp.take('KeyH')) G.garage.horn();
-  if (inp.take('KeyJ') && !G.act.active) eco.toggleZemJob();
+  if (inp.take('KeyJ') && !G.act.active) G.tour.toggle();
   // véhicules
   if (eco.ride) { const n = eco.nearby(); prompt = n.prompt; if (inp.take('KeyE')) n.act(); inp.take('KeyF'); ui.setPrompt(prompt, 'E'); return; }
   if (pl.vehicle) { if (Math.abs(pl.vehicle.speed) < 3 && inp.take('KeyF')) { pl.exit(); return; } }
@@ -352,10 +354,10 @@ function frame() {
   const far = film && (cin.shot || G.state === 'menu') ? focus() : pl.pos;
   G.crowd.update(dt, { x: pl.pos.x, z: pl.pos.z, inVehicle: !!pl.vehicle }, far === pl.pos ? undefined : far);
   G.passants.update(dt, far, G.night || 0); if (!pl.vehicle) G.passants.push(pl.pos);
-  const still = peds.slice(); for (const v of G.vehicles.concat(evCar)) if (!v.rider) v.obs(still); const road = still.slice(); if (pl.vehicle) pl.vehicle.obs(road); else road.push({ x: pl.pos.x, z: pl.pos.z, r: 0.4 });
+  const still = peds.slice(); for (const v of G.vehicles.concat(evCar)) if (!v.rider) v.obs(still); const road = still.slice(); if (G.route) { G.route.obstacles(road); G.route.obstacles(still); } if (pl.vehicle) pl.vehicle.obs(road); else road.push({ x: pl.pos.x, z: pl.pos.z, r: 0.4 });
   G.traffic.update(dt, eco.obstacles().concat(road), far); if (eco.ride || eco.moving) for (const c of G.traffic.cars) c.obs(still);
   eco.update(dt, still);
-  G.act.update(dt); if (G.jobs) G.jobs.update(dt);
+  G.act.update(dt); if (G.jobs) G.jobs.update(dt); if (G.tour) G.tour.update(dt); if (G.route) G.route.update(dt, playing);
   G.light.update(dt, playing); G.mate.update(dt, playing); G.build.update(dt); G.social.update(dt, playing); G.daily.update(dt, playing); if (G.fauna) G.fauna.update(dt, playing); if (playing && !ui.busy) story(dt);
   for (const v of G.vehicles) { v.marker.visible = !v.rider; v.marker.position.set(v.pos.x, 0, v.pos.z); v.marker.userData.dia.rotation.y += dt * 2; }
   for (const s of G.scrollItems) s.mesh.userData.box.rotation.y += dt * 2;
@@ -363,7 +365,7 @@ function frame() {
   if (playing && !ui.busy) interact(); else ui.setPrompt(null);
   // objectif et tableau de bord
   const m = G.missions; hudT -= dt;
-  if (hudT <= 0 && playing) { hudT = 0.3; let title, text, tg = null; const es = eco.status(), as = G.act.status(), js = (G.jobs && G.jobs.status()) || (G.fauna && G.fauna.status()) || null;
+  if (hudT <= 0 && playing) { hudT = 0.3; let title, text, tg = null; const es = eco.status(), as = G.act.status(), js = (G.tour && G.tour.status()) || (G.jobs && G.jobs.status()) || (G.fauna && G.fauna.status()) || null;
     if (m.active) { title = L(m.active.def.title); text = m.objective || '…'; if (m.timer > 0) text += `  ⏱ ${Math.ceil(m.timer)} s`; tg = G.currentGoal(); }
     else if (as) { title = as.title; text = as.text; if (as.x !== undefined) tg = as; }
     else if (js) { title = js.title; text = js.text; if (js.x !== undefined) tg = js; }
@@ -373,8 +375,7 @@ function frame() {
     if (tg) text += ` — ${Math.round(Math.hypot(tg.x - pl.pos.x, tg.z - pl.pos.z))} m`;
     const street = G.world.streetAt(pl.pos.x, pl.pos.z); $('cityname').textContent = street ? `${street} · ${G.world.cityName()}` : `${G.world.cityName()} · ${L(G.world.cfg.country)}`;
     ui.setObjective(text, title); G.goalT = m.active || as ? tg : null; if (G.faceGoal && tg) { G.faceGoal = false; const p = pl.pos, d = Math.hypot(tg.x - p.x, tg.z - p.z); if (d > 1 && d < 40) { pl.heading = Math.atan2(tg.x - p.x, tg.z - p.z); pl.yaw = pl.heading + Math.PI; pl.first = true; } } updateGps(tg); G.refreshHud();
-    const own = pl.vehicle && pl.vehicle.owned ? pl.vehicle : null; ui.show('fuel', !!own); if (own) { const f = own.fuel / own.tank; $('fuel-bar').style.width = Math.round(f * 100) + '%'; $('fuel').classList.toggle('low', f < 0.15); }
-    if (ui.touch) { ui.show('tb-job', !!own); ui.show('tb-horn', !!pl.vehicle); }
+    const own = pl.vehicle && pl.vehicle.owned ? pl.vehicle : null; if (ui.touch) { ui.show('tb-job', !!own); ui.show('tb-horn', !!pl.vehicle); ui.show('tb-brake', !!own && !pl.passenger); }
   }
   if (G.goalT && playing) { goal.visible = true; goal.position.set(G.goalT.x, 0, G.goalT.z); goal.userData.dia.rotation.y += dt * 2; } else goal.visible = false;
   updateBubbles(dt, camera, !playing || !!cin.shot || !!cin.photo); G.eye = camera.position; G.detail(dt); weather.update(dt, playing); G.world.update(dt, G.time); updateSky(dt); light.follow(film ? focus() : pl.pos); if (playing) watchPerf(raw);

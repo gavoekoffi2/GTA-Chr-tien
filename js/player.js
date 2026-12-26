@@ -29,7 +29,7 @@ export class Input {
     joy.addEventListener('pointermove', e => { if (e.pointerId === jid) jmove(e); });
     const jend = e => { if (e.pointerId === jid) { jid = null; this.joySprint = false; this.joy.x = this.joy.y = 0; knob.style.transform = ''; } }; joy.addEventListener('pointerup', jend); joy.addEventListener('pointercancel', jend);
     const btn = (id, code, toggle) => { const b = document.getElementById(id); b.addEventListener('pointerdown', e => { e.preventDefault(); if (toggle) { this.runLock = !this.runLock; b.classList.toggle('on', this.runLock); } else this.pressed[code] = true; }); };
-    btn('tb-act', 'KeyE'); btn('tb-veh', 'KeyF'); btn('tb-run', 'Run', true); btn('tb-job', 'KeyJ'); btn('tb-horn', 'KeyH');
+    btn('tb-act', 'KeyE'); btn('tb-veh', 'KeyF'); btn('tb-run', 'Run', true); btn('tb-job', 'KeyJ'); btn('tb-horn', 'KeyH'); { const b = document.getElementById('tb-brake'), up = () => { this.brake = false; b.classList.remove('on'); }; b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); this.brake = true; b.classList.add('on'); }); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); }
     document.getElementById('btn-pause').addEventListener('click', () => { this.pressed.KeyP = true; });
     document.getElementById('btn-radio').addEventListener('click', () => { this.pressed.KeyR = true; });
     document.getElementById('btn-phone').addEventListener('click', () => { this.pressed.Tab = true; });

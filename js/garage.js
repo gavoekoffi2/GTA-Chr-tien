@@ -38,7 +38,7 @@ const paintCost = (t, f) => Math.round((CARS[t].two ? 1000 : heavy(t) ? 5000 : 2
 const el = (h, c) => { const d = document.createElement('div'); d.innerHTML = h; const e = d.firstElementChild; if (c) e.className = c; return e; };
 
 export class Garage {
-  constructor(G) { this.G = G; this.on = false; this.tab = 'auto'; }
+  constructor(G) { this.G = G; this.on = false; this.tab = 'auto'; this.cars = CARS; }
   // ---------- ce que le joueur possède ----------
   ensure() {
     const g = S.garage || (S.garage = { v: {}, two: null, four: null, h: {} });
