@@ -29,3 +29,19 @@ cd tools/blender/nature && <python de Blender> plantes.py [dossier des images de
 
 Le script écrit `assets/veg/plantes.zv` (lu par `js/plantes.js`). La carte des sols (herbe, sable, terre battue, sentiers)
 et le remplissage des terrains vagues sont calculés au chargement par `js/terrain.js`.
+
+## Mobilier de rue et marché
+
+`rue/mobilier.py` modélise tout ce qui se vend et se pose dans la rue : étals garnis, kiosques, cafétéria, cuisine de rue,
+couturière, pagnes, vulcanisateur, charrettes, parasols, pirogues, filets, paillote, linge, bancs…
+
+```bash
+cd tools/blender/rue
+<python de Blender> matieres.py <dossier des photos Poly Haven>   # bois usé, jute, tôle, paille -> assets/rue/matieres.webp
+<python de Blender> mobilier.py                                   # -> assets/rue/objets.zv (≈ 5 s)
+```
+
+- Chaque objet existe en deux niveaux : `nom0` (de près) et `nom1` (de loin). `js/rue.js` les dessine tous en un seul appel.
+- Côté client = +z. Les emprises au sol et la place des vendeurs et clients sont dans `js/rue.js` (`EMPRISE`, `GENS`).
+- Les ampoules (`lampe`, `lanterne`) éclairent l'objet : leur lumière est calculée par sommet et s'allume la nuit.
+- Les enseignes, les pagnes et les coques sont peints par `js/rue.js` : changer un texte ne demande pas Blender.

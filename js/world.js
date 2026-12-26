@@ -6,7 +6,7 @@ import { ptex, ground, wall, aged, seaMat, wear, terre, piste, toit } from './su
 import { Terrain, lots } from './terrain.js';
 import { Forest } from './nature.js';
 import { Detail } from './detail.js';
-import { goods } from './market.js';
+import { Rue } from './rue.js';
 import { decorate } from './citylife.js';
 import { preloadLandmarks, placeLandmarks, clearZones } from './landmarks.js';
 
@@ -304,7 +304,7 @@ export class World {
     this.buildRoads();
     this.buildBuildings();
     this.setupPois();
-    this.props();
+    this.rue = new Rue(this); this.props();
     decorate(this); if (this.afr) { lots(this); this.ter = new Terrain(this); for (const P of this.ter.paths) for (let i = 1; i < P.length; i++) this.bk('tex:sentier', P[0][0], P[0][1]).strip(P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], 1.9, 0.022, 12, -1, 1); }
     for (const k in this.buckets) { if (!this.buckets[k].i.length) continue; const m = this.buckets[k].mesh(this.mats[k.split('@')[0]]); if (/asphalt|mark|pave|laterite|sand|grass|water|ao:|wear:|concrete@/.test(k) && !k.startsWith('plaster')) m.castShadow = false; if (k === 'mark') m.renderOrder = 3; if (k.startsWith('ao:')) m.renderOrder = 1; if (k.startsWith('wear:')) m.renderOrder = 2; if (!m.castShadow && /ao:|wear:/.test(k)) m.receiveShadow = k.startsWith('wear'); this.group.add(m); }
     this.buildInstances();
@@ -502,9 +502,10 @@ export class World {
     // étals autour du marché
     const mk = this.pois.market, cols = ['#c0392b', '#2471a3', '#d4ac0d', '#1e8449', '#ca6f1e', '#7d3c98', '#aeb6bf'];
     for (const i of this.nodesNear(mk.cx, mk.cz, 130)) { const n = this.nodes[i]; for (const e of n.adj) { if (e.to > i || e.cls > 4) continue; const m = this.nodes[e.to], l = Math.hypot(m.x - n.x, m.z - n.z); if (l < 9) continue; const dx = (m.x - n.x) / l, dz = (m.z - n.z) / l;
-      for (let s = 5; s < l - 4; s += 6.5) for (const side of [-1, 1]) { if (this.inst.stall.length > 70 || rng() < 0.35) continue; const off = e.w / 2 + 1.5, x = n.x + dx * s - dz * off * side, z = n.z + dz * s + dx * off * side; if (this.free(x, z, 1.5)) { this.inst.stall.push([x, 0, z, cols[rng() * cols.length | 0], Math.atan2(dx, dz) + Math.PI / 2]); this.collide(x - 0.9, z - 0.9, x + 0.9, z + 0.9); } } } }
+      for (let s = 5; s < l - 4; s += 6.5) for (const side of [-1, 1]) { if (this.inst.stall.length > 70 || rng() < 0.35) continue; const off = e.w / 2 + 1.5, x = n.x + dx * s - dz * off * side, z = n.z + dz * s + dx * off * side; if (this.free(x, z, 1.5)) { const s = [x, 0, z, cols[rng() * cols.length | 0], Math.atan2(dz * side, -dx * side)]; this.rue.etal(x, z, s[4], s[3], this.inst.stall.push(s)); } } } }
     // pirogues sur la plage
-    if (this.shore) { const colsB = [0xc0392b, 0x1f618d, 0xf1c40f, 0x117a65]; for (let k = 0; k < 9; k++) { const x = this.pois.beach.x - 260 + k * 62 + rng() * 20, z = this.shoreZ(x) - 9 - rng() * 6; const g = new THREE.SphereGeometry(1, 12, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2); g.scale(1.0, 0.8, 5.2); const boat = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: colsB[k % 4], roughness: 0.7, side: THREE.DoubleSide })); boat.position.set(x, 0.6, z); boat.rotation.y = 0.3 + rng() * 0.6; boat.castShadow = true; this.group.add(boat); this.collide(x - 1.5, z - 3, x + 1.5, z + 3); } }
+    if (this.shore) for (let k = 0; k < 15; k++) { const x = this.pois.beach.x - 330 + k * 44 + rng() * 18, z = this.shoreZ(x) - 9 - rng() * 11, h = Math.PI / 2 - 0.55 + rng() * 1.1, c = Math.cos(h) * 4.3, s = Math.sin(h) * 4.3; if (!this.free(x, z, 5)) continue; this.rue.bateaux.push([x, this.groundY(x, z) - 0.17, z, h, (rng() - 0.5) * 0.16, 0, 0.85 + rng() * 0.3]); for (const t of [-0.8, -0.27, 0.27, 0.8]) this.collide(x + c * t - 0.9, z - s * t - 0.9, x + c * t + 0.9, z - s * t + 0.9);
+      const fx = x + 4 + rng() * 5, fz = z - 7 - rng() * 6; if (k % 2 === 0 && this.free(fx, fz, 2)) this.rue.add('filet', fx, fz, rng() * 6); else if (k % 4 === 1 && this.free(fx, fz - 6, 3.4)) this.rue.add('apatam', fx, fz - 6, rng() * 0.6); }
   }
   plant(x, z, palmOk = true) {
     if (this.fuelStations && this.fuelStations.some(f => Math.hypot(f.x - x, f.z - z) < 9)) return;
@@ -542,12 +543,7 @@ export class World {
     // bancs
     const bench = merge([tr(new THREE.BoxGeometry(1, 0.08, 0.45), 0, 0.45, 0), tr(new THREE.BoxGeometry(1, 0.45, 0.07), 0, 0.72, -0.2), tr(new THREE.BoxGeometry(0.06, 0.45, 0.4), -0.45, 0.22, 0), tr(new THREE.BoxGeometry(0.06, 0.45, 0.4), 0.45, 0.22, 0)]);
     place(bench, new THREE.MeshStandardMaterial({ color: 0x6b4a2c, roughness: 0.8 }), this.inst.bench, (d, it) => { d.rotation.y = it[3] || 0; d.scale.set((it[4] || 0.9) * 2, 1, 1); });
-    // étals de marché
-    const table = merge([tr(new THREE.BoxGeometry(3.2, 0.1, 1.6), 0, 0.85, 0), ...[[-1.5, -0.7], [1.5, -0.7], [-1.5, 0.7], [1.5, 0.7]].map(([x, z]) => tr(new THREE.CylinderGeometry(0.05, 0.05, 2.6, 5), x, 1.3, z))]);
-    place(table, new THREE.MeshStandardMaterial({ color: 0x7a5a3a, roughness: 0.9 }), this.inst.stall, (d, it) => { d.rotation.y = it[4]; });
-    const roofG = tr(new THREE.BoxGeometry(3.8, 0.06, 2.4), 0, 2.65, 0.1, 0.12);
-    const rim = place(roofG, new THREE.MeshStandardMaterial({ map: ptex('tin_d', true), color: new THREE.Color(2.3, 2.3, 2.3), normalMap: ptex('tin_n'), roughness: 0.6, metalness: 0.3 }), this.inst.stall, (d, it, i, im) => { d.rotation.y = it[4]; im.setColorAt(i, new THREE.Color(it[3])); });
-    this.goods = goods(this.group, this.inst.stall, this.q);
+    this.rue.build(); // marché, commerces de trottoir, pirogues
     // fers à béton en attente sur les dalles
     place(merge([[-0.09, -0.09], [0.09, -0.09], [-0.09, 0.09], [0.09, 0.09]].map(([x, z], i) => tr(new THREE.CylinderGeometry(0.012, 0.012, 1.3, 4), x, 0.6, z, (i - 1.5) * 0.06))), new THREE.MeshStandardMaterial({ color: 0x5b3a26, roughness: 0.8, metalness: 0.4 }), this.inst.rebar, null, false);
     // chantiers : poteaux ferraillés, tas de sable et de gravier, parpaings ; buts de foot en bois
@@ -619,11 +615,11 @@ export class World {
     return this.freeNear(x, z, 0.8);
   }
   poi(name) { return this.pois[name] || this.pois.landmark; }
-  setNight(n) { for (const m of this.nightMats) m.emissiveIntensity = n * (this.q === 'low' ? 1.15 : 1.9); if (this.lampMat) this.lampMat.emissiveIntensity = n * 14; if (this.poolMat) this.poolMat.opacity = n * 0.5; }
+  setNight(n) { for (const m of this.nightMats) m.emissiveIntensity = n * (this.q === 'low' ? 1.15 : 1.9); if (this.lampMat) this.lampMat.emissiveIntensity = n * 14; this.rue.nuit(n); if (this.poolMat) this.poolMat.opacity = n * 0.5; }
   inGreen(x, z) { for (const b of this.greenBox) if (x > b[0] && x < b[1] && z > b[2] && z < b[3] && pip(b[4], x, z)) return true; return false; }
   lampsNear(x, z, n) { const out = []; for (const l of this.inst.lamp) { const d = (l[0] - x) ** 2 + (l[2] - z) ** 2; if (d < 4900) out.push([d, l[0] - 2 * Math.cos(l[3]), l[2] + 2 * Math.sin(l[3])]); } return out.sort((a, b) => a[0] - b[0]).slice(0, n); }
   update(dt, t) {
-    if (window.G && G.player) { const p = G.eye || G.player.pos; this.forest.update(p.x, p.z); this.goods(p.x, p.z); if (this.detail) this.detail.update(p.x, p.z, G.hold); }
+    if (window.G && G.player) { const p = G.eye || G.player.pos; this.forest.update(p.x, p.z); this.rue.update(p.x, p.z, G.hold); if (this.detail) this.detail.update(p.x, p.z, G.hold); }
     if (this.water2) this.water2.normalMap.offset.x = t * 0.01;
   }
   drawMap() {
@@ -641,7 +637,7 @@ export class World {
     this.mapCanvas = cv; this.mapScale = sc;
   }
   dispose() {
-    if (this.ter) this.ter.dispose();
+    if (this.ter) this.ter.dispose(); if (this.rue) this.rue.dispose();
     this.group.traverse(o => { if (o.geometry) o.geometry.dispose(); const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) { for (const k of ['map', 'emissiveMap']) if (m[k] && m[k].isCanvasTexture) m[k].dispose(); m.dispose(); } });
     this.scene.remove(this.group);
   }

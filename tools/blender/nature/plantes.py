@@ -155,9 +155,9 @@ def mais(gr, niv):
 
 # ---------- buisson : cartes de feuillage sur une masse irrégulière ----------
 def buisson(gr, n, R, H, taille, creux=.55):
-    r = np.random.default_rng(gr); F = Maille(); bos = [(A([(r.random() - .5) * R, H * (.35 + r.random() * .35), (r.random() - .5) * R]), .55 + r.random() * .45) for _ in range(5)]
+    r = np.random.default_rng(gr); F = Maille(); bos = [(A([(r.random() - .5) * R * (1.15 if k < 3 else .6), H * ((.2, .26, .22, .5, .58)[k] + r.random() * .1), (r.random() - .5) * R * (1.15 if k < 3 else .6)]), .6 + r.random() * .4) for k in range(5)]
     for k in range(n):
-        c, e = bos[k % 5]; d = nz(r.normal(size=3)); d[1] = abs(d[1]) * 1.1 - .28; d = nz(d); p = c + d * A([R * .62, H * .5, R * .62]) * e * (creux + (1 - creux) * r.random()); p[1] = max(.12, p[1]); a = nz(np.cross(d + r.normal(size=3) * .45, Y + r.normal(size=3) * .2)); b = nz(np.cross(d + r.normal(size=3) * .3, a)); q = r.random() * 6.283; a, b = a * math.cos(q) + b * math.sin(q), b * math.cos(q) - a * math.sin(q); t = taille * (.75 + r.random() * .5) / 2; N = nz(d + Y * .55); l = (.4 + .6 * min(1, p[1] / H)) * (.62 + .4 * max(0, d[1])) * (.85 + r.random() * .3); i0 = len(F.P)
+        c, e = bos[k % 5]; d = nz(r.normal(size=3)); d[1] = abs(d[1]) * 1.5 - .8; d = nz(d); p = c + d * A([R * .62, H * .5, R * .62]) * e * (creux + (1 - creux) * r.random()); p[1] = max(.05 + .1 * r.random(), p[1]); a = nz(np.cross(d + r.normal(size=3) * .45, Y + r.normal(size=3) * .2)); b = nz(np.cross(d + r.normal(size=3) * .3, a)); q = r.random() * 6.283; a, b = a * math.cos(q) + b * math.sin(q), b * math.cos(q) - a * math.sin(q); t = taille * (.75 + r.random() * .5) / 2; N = nz(d + Y * .55); l = (.4 + .6 * min(1, p[1] / H)) * (.62 + .4 * max(0, d[1])) * (.85 + r.random() * .3); i0 = len(F.P)
         for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1)): v = p + a * x * t + b * y * t; F.v(v, nz(N + (v - p) * .5), A([l, l, l]), min(1, .25 + v[1] / H * .6), ((x + 1) / 2, (y + 1) / 2))
         F.t(i0, i0 + 1, i0 + 2); F.t(i0, i0 + 2, i0 + 3)
     for k in range(5): a = k * 1.26; F.tube([[0, -.05, 0], [math.cos(a) * R * .3, H * .45, math.sin(a) * R * .3]], .018, 3, A([.16, .13, .1]), None, 0, .3, (0, 1)) # tiges : uv nul = coin opaque
@@ -182,7 +182,7 @@ def ecrire(pieces, chemin):
         while len(buf) % 4: buf.append(0)
         q = len(buf); buf.extend(a.tobytes()); return q
     for nom, m in pieces.items():
-        lo, hi = m.P.min(0), m.P.max(0); c = (lo + hi) / 2; e = float(np.abs(m.P - c).max()); n = len(m.P); p = np.zeros((n, 4), np.int16); p[:, :3] = np.round((m.P - c) / e * 32767); nn = np.zeros((n, 4), np.int8); nn[:, :3] = np.round(m.N * 127); nn[:, 3] = np.round(np.clip(m.W, 0, 1) * 127); um = max(1., float(np.abs(m.U).max())); u = np.round(m.U / um * 65535).astype(np.uint16) if m.U.any() else None; k = np.zeros((n, 4), np.uint8); k[:, :3] = np.round(np.sqrt(np.clip(m.C, 0, 1)) * 255)
+        lo, hi = m.P.min(0), m.P.max(0); c = (lo + hi) / 2; e = float(np.abs(m.P - c).max()); n = len(m.P); p = np.zeros((n, 4), np.int16); p[:, :3] = np.round((m.P - c) / e * 32767); nn = np.zeros((n, 4), np.int8); nn[:, :3] = np.round(m.N * 127); nn[:, 3] = np.round(np.clip(m.W, 0, 1) * 127); um = max(1., float(np.abs(m.U).max())); u = np.round(m.U / um * 65535).astype(np.uint16) if m.U.any() else None; k = np.zeros((n, 4), np.uint8); k[:, :3] = np.round(np.sqrt(np.clip(m.C, 0, 1)) * 255); k[:, 3] = np.round(np.clip(m.L, 0, 1) * 255) if hasattr(m, 'L') else 0
         H[nom] = dict(n=n, t=m.T.size, c=[round(float(x), 4) for x in c], e=round(e, 5), p=met(p), g=met(nn), k=met(k), i=met(m.T.astype(np.uint32 if n > 65535 else np.uint16).ravel()), b=int(n > 65535)); H[nom].update(dict(u=met(u), um=um) if u is not None else {})
     j = json.dumps(H, separators=(',', ':')).encode(); j += b' ' * (-(len(j) + 8) % 4); os.makedirs(os.path.dirname(chemin), exist_ok=True); z = gzip.compress(b'ZPL1' + struct.pack('<I', len(j)) + j + bytes(buf), 9, mtime=0); open(chemin, 'wb').write(z); return len(z)
 

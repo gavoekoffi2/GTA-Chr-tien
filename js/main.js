@@ -7,6 +7,7 @@ import { createCharacter, loadAnimations, CHARACTERS, applyOutfit, TOPS, BOTTOMS
 import { Input, Player } from './player.js';
 import { Vehicle, Traffic } from './vehicles.js';
 import { loadPlants } from './plantes.js';
+import { loadRue } from './rue.js';
 import { setVehicleNight, setPlateStyle, setVehicleQuality, loadVehicles, loadVehicleHD, updateVehicles } from './cars.js';
 import { foule } from './foule.js';
 import { Passants } from './passants.js';
@@ -393,8 +394,8 @@ async function boot() {
   addEventListener('pointerdown', () => audio.unlock(), { once: true }); addEventListener('keydown', () => audio.unlock(), { once: true });
   requestAnimationFrame(frame);
   try {
-    progress(0.06); setVehicleQuality(Q); const T0 = ['moto', 'scooter', 'trike', 'sedan', 'hatch', 'suv', 'pickup', 'minibus', 'ambulance', 'bus', 'truck']; let nl = 0; const step = p => p.then(v => { progress(0.06 + 0.26 * ++nl / (T0.length + 3)); return v; });
-    await Promise.all([step(loadPlants()), step(loadAnimations()), step(foule.load(G.scene, Q)), ...T0.map(t => step(loadVehicles([t])))]);
+    progress(0.06); setVehicleQuality(Q); const T0 = ['moto', 'scooter', 'trike', 'sedan', 'hatch', 'suv', 'pickup', 'minibus', 'ambulance', 'bus', 'truck']; let nl = 0; const step = p => p.then(v => { progress(0.06 + 0.26 * ++nl / (T0.length + 4)); return v; });
+    await Promise.all([step(loadPlants()), step(loadRue()), step(loadAnimations()), step(foule.load(G.scene, Q)), ...T0.map(t => step(loadVehicles([t])))]);
     await enterCity(CITIES[S.city] ? S.city : 'lome', 'saved');
   } catch (e) { console.error(e); $('loadtext').textContent = 'Erreur : ' + (e.message || e); return; }
   ui.show('loading', false); showMenu(); pulse.init(G); richVehicles();

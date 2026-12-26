@@ -1,4 +1,5 @@
 // Passants légers : ils remplissent les trottoirs, tiennent les étals, discutent par petits groupes (dessinés par foule.js).
+import { EMPRISE } from './rue.js';
 import { foule } from './foule.js';
 
 const rnd = Math.random, wrapA = d => { while (d > Math.PI) d -= 6.28318; while (d < -Math.PI) d += 6.28318; return d; };
@@ -6,7 +7,7 @@ export class Passants {
   constructor(world, q, cam) {
     this.w = world; this.cam = cam; this.afr = !world.cfg.style; this.R = q === 'high' ? 170 : q === 'medium' ? 105 : 70; this.n = Math.round((q === 'high' ? 150 : q === 'medium' ? 58 : 22) * (this.afr ? 1 : 0.75)); this.P = []; this.posts = new Map(); this.t = 0; this.need = true;
     // lieux qui attirent du monde : marché, gare, église, plage...
-    this.hot = ['market', 'station', 'church', 'hospital', 'school', 'landmark', 'stadium', 'beach'].map(k => world.pois[k]).filter(Boolean); this.stalls = (world.inst.stall || []).map((s, i) => ({ id: 's' + i, x: s[0], z: s[2], a: s[4] || 0, st: 1 })).concat((world.vendors || []).map((v, i) => ({ id: 'v' + i, x: v[0], z: v[1], a: v[2], st: 0 })));
+    this.hot = ['market', 'station', 'church', 'hospital', 'school', 'landmark', 'stadium', 'beach'].map(k => world.pois[k]).filter(Boolean); this.stalls = world.rue ? world.rue.postes : [];
   }
   len(a, b) { const n = this.w.nodes; return Math.hypot(n[b].x - n[a].x, n[b].z - n[a].z) || 0.1; }
   seen(x, z) { const c = this.cam, dx = x - c.position.x, dz = z - c.position.z, e = c.matrixWorld.elements, d = Math.hypot(dx, dz) || 1; return d < this.R * 0.62 && (-e[8] * dx - e[10] * dz) / d > 0.35; } // dans le champ de la caméra ?
@@ -33,9 +34,9 @@ export class Passants {
   // vendeuses et clients aux étals proches
   tend(c) {
     const R = this.R * 0.8; for (const s of this.stalls) { const d = Math.hypot(s.x - c.x, s.z - c.z), P = this.posts.get(s.id); if (P && d > R + 14) { P.forEach(f => foule.remove(f)); this.posts.delete(s.id); continue; } if (P || d > R || (d < R * 0.55 && !this.need && this.seen(s.x, s.z))) continue;
-      const w = this.w, L = [], sa = Math.sin(s.a), ca = Math.cos(s.a), k = s.st ? (w.onRoad(s.x + sa * 2.6, s.z + ca * 2.6) ? -1 : 1) : 1, put = (u, v, face, o) => { const x = s.x + sa * v * k + ca * u, z = s.z + ca * v * k - sa * u; if (!w.free(x, z, 0.2)) return; L.push(foule.add(Object.assign({ x, y: w.groundY(x, z), z, h: face, pr: 1 }, o))); }, back = s.a + (k > 0 ? Math.PI : 0);
-      const hs = Math.abs(Math.sin(s.x * 12.9 + s.z * 78.2)); if (hs < 0.88) put(0.3 - hs * 0.6, s.st ? 1.15 : 0.85, back, { look: foule.pick(rnd, rnd() < 0.85 ? 'f' : 'm', false), clip: ['idle', 'look', 'talk', 'breathe', 'phone'][rnd() * 5 | 0] });
-      if (hs > 0.42) put(-0.4 + rnd() * 0.8, s.st ? -1.5 : -0.95, back + Math.PI, { look: foule.pick(rnd, null, false), clip: ['look', 'listen', 'talk', 'idle'][rnd() * 4 | 0] }); if (hs > 0.8) put(0.9, s.st ? -1.4 : -1.0, back + Math.PI - 0.5, { look: foule.pick(rnd, 'f', false), clip: 'talk' }); this.posts.set(s.id, L); } this.need = false;
+      const w = this.w, L = [], S = Math.sin(s.h), C = Math.cos(s.h); s.G.forEach(([u, v, a, gestes, look, chance, haut = 0], i) => { // chacun à sa place : derrière la table, sur le banc, devant le comptoir
+        if (Math.abs(Math.sin(s.x * (12.9 + i * 3.7) + s.z * 78.2)) > chance) return; const clip = gestes[rnd() * gestes.length | 0], x = s.x + u * C + v * S, z = s.z - u * S + v * C; const E = EMPRISE[s.k], chez = E && Math.abs(u) < E[0] + 0.15 && Math.abs(v) < E[1] + 0.15; if (clip !== 'sit' && !chez && !w.free(x, z, 0.12)) return; if (w.onRoad(x, z) && w.onRoad(x - S * 0.9, z - C * 0.9)) return;
+        L.push(foule.add({ x, y: w.groundY(x, z) + haut, z, h: s.h + a + (clip === 'sit' ? 0 : (rnd() - 0.5) * 0.4), pr: 1, look: foule.pick(rnd, look, false), clip })); }); this.posts.set(s.id, L); } this.need = false;
   }
   update(dt, c, night = 0) {
     if (!foule.ready) return; this.t -= dt; const w = this.w; if (!this.c0 || Math.abs(c.x - this.c0.x) + Math.abs(c.z - this.c0.z) > 70) { this.t = 0; this.need = true; this.fresh = 2; this.ids = null; } this.c0 = { x: c.x, z: c.z }; // arrivée quelque part : la rue est déjà vivante

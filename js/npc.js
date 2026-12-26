@@ -28,7 +28,7 @@ export class Crowd {
   len(a, b) { const n = this.world.nodes; return Math.hypot(n[b].x - n[a].x, n[b].z - n[a].z) || 0.1; }
   place(p, c, rmin, rmax) {
     const w = this.world; p.post = null;
-    if (p.vend) { const l = w.inst.stall.filter(s => Math.hypot(s[0] - c.x, s[2] - c.z) < rmax && !this.peds.some(q => q !== p && q.post === s)); if (l.length) { const s = p.post = l[Math.random() * l.length | 0], a = s[4], k = w.onRoad(s[0] + Math.sin(a) * 2.6, s[2] + Math.cos(a) * 2.6) ? -1 : 1; p.ch.root.position.set(s[0] + Math.sin(a) * 1.25 * k + Math.cos(a) * 0.5, w.groundY(s[0], s[2]), s[2] + Math.cos(a) * 1.25 * k - Math.sin(a) * 0.5); p.ch.root.rotation.y = a + (k > 0 ? Math.PI : 0); p.face = p.ch.root.rotation.y; return; } }
+    if (p.vend) { const l = w.inst.stall.filter(s => Math.hypot(s[0] - c.x, s[2] - c.z) < rmax && !this.peds.some(q => q !== p && q.post === s)); if (l.length) { const s = p.post = l[Math.random() * l.length | 0], a = s[4], k = w.onRoad(s[0] + Math.sin(a) * 2.6, s[2] + Math.cos(a) * 2.6) ? -1 : 1; p.ch.root.position.set(s[0] + Math.sin(a) * 1.25 * k - Math.cos(a) * 0.55, w.groundY(s[0], s[2]), s[2] + Math.cos(a) * 1.25 * k + Math.sin(a) * 0.55); p.ch.root.rotation.y = a + (k > 0 ? Math.PI : 0); p.face = p.ch.root.rotation.y; return; } }
     let ids = w.nodesNear(c.x, c.z, rmax).filter(i => w.nodes[i].adj.length && Math.hypot(w.nodes[i].x - c.x, w.nodes[i].z - c.z) >= rmin);
     if (!ids.length) ids = [w.nearestNode(c.x, c.z)];
     const a = ids[Math.random() * ids.length | 0], adj = w.nodes[a].adj, e = adj[Math.random() * adj.length | 0];

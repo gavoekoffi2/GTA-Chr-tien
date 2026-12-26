@@ -1,7 +1,7 @@
 // Vie des rues : murs de clôture, poteaux et fils électriques, véhicules garés, vendeuses sous parasol, kiosques, pneus.
 import * as THREE from 'three';
 import { Parked } from './parked.js';
-import { signTexture } from './world.js';
+import { EMPRISE } from './rue.js';
 
 const TILE = 420;
 function inst(w, geo, mat, all, fn, shadow = true) {
@@ -98,32 +98,23 @@ export function decorate(w) {
     for (let s = 8; s < E.l - 8; s += 16) { const r = rng(), side = rng() < 0.5 ? 1 : -1; if (r < pM) row(E, s, side, 1 + (rng() * 4 | 0)); else if (r < pM + pC) { const t = kind(); bay(E, s, side, t, tint(t)); } }
   }
 
-  // ---------- vendeuses sous parasol, kiosques, piles de pneus ----------
-  const para = [], goods = [], kiosks = [], tyres = [], PC = [0xc0392b, 0x2471a3, 0xd4ac0d, 0x1e8449, 0xca6f1e, 0xf2f2ee, 0x7d3c98], GC = [0xc0392b, 0xe67e22, 0xf1c40f, 0x27ae60, 0x8e5a2b, 0xf5f5dc, 0x6b3f1d], KC = [0x1f5fa8, 0xd4ac0d, 0xc0392b, 0x1e8449, 0xe9e2d0];
-  const maxP = Math.round(110 * K * (afr ? 1 : 0.25));
-  for (const E of edges) {
-    if (E.e.cls > 3) continue; const dc = core((E.n.x + E.m.x) / 2, (E.n.z + E.m.z) / 2), dens = (E.e.cls <= 2 ? 0.3 : 0.1) * (dc < 500 ? 1.4 : dc < 1000 ? 0.8 : 0.4) * (afr ? 1 : 0.3);
-    for (let s = 7; s < E.l - 6; s += 13) {
-      const r = rng(); if (r > dens) continue; const side = rng() < 0.5 ? 1 : -1, nx = -E.dz * side, nz = E.dx * side, off = E.e.w / 2 + 2.0, x = E.n.x + E.dx * s + nx * off, z = E.n.z + E.dz * s + nz * off, h = Math.atan2(E.dx, E.dz);
-      if (!w.free(x, z, 1.2) || w.onRoad(x, z) || nearPoi(x, z, 7)) continue;
-      if (r < dens * 0.72 && para.length < maxP) { if (!claim(x, z, 1.3)) continue; para.push([x, 0, z, h, PC[rng() * PC.length | 0]]); for (let k = 0; k < 5; k++) { const lx = -0.5 + (k % 3) * 0.5, lz = k < 3 ? -0.18 : 0.2, c = Math.cos(h), sn = Math.sin(h); goods.push([x + lx * c + lz * sn, 0.86, z - lx * sn + lz * c, GC[rng() * GC.length | 0]]); } w.collide(x - 0.6, z - 0.6, x + 0.6, z + 0.6); }
-      else if (r < dens * 0.9 && kiosks.length < 46 * K && E.e.cls <= 3) { if (!w.free(x + nx * 0.6, z + nz * 0.6, 1.6) || !claim(x + nx * 0.6, z + nz * 0.6, 1.9)) continue; kiosks.push([x + nx * 0.6, 0, z + nz * 0.6, Math.atan2(-nx, -nz), KC[rng() * KC.length | 0], rng() * 4 | 0]); w.collide(x + nx * 0.6 - 1.1, z + nz * 0.6 - 1.1, x + nx * 0.6 + 1.1, z + nz * 0.6 + 1.1); }
-      else if (tyres.length < 14 && afr) { if (!claim(x, z, 1.4)) continue; tyres.push([x, 0, z, h]); w.collide(x - 0.5, z - 0.5, x + 0.5, z + 0.5); }
-    }
-  }
-  w.vendors = para.map(p => [p[0], p[2], p[3] + Math.PI / 2]).concat(kiosks.map(k => [k[0] + Math.sin(k[3]) * 1.1, k[2] + Math.cos(k[3]) * 1.1, k[3] + Math.PI]));
-  const wood = new THREE.MeshStandardMaterial({ color: 0x6b5236, roughness: 0.9 });
-  inst(w, mergeGeo([tr(new THREE.CylinderGeometry(0.03, 0.03, 2.3, 5), 0.5, 1.15, 0.45), tr(new THREE.BoxGeometry(1.5, 0.06, 0.8), 0, 0.8, 0), ...[[-0.68, -0.33], [0.68, -0.33], [-0.68, 0.33], [0.68, 0.33]].map(([x, z]) => tr(new THREE.BoxGeometry(0.05, 0.8, 0.05), x, 0.4, z)), tr(new THREE.BoxGeometry(0.34, 0.42, 0.34), -1.0, 0.21, 0.5)]), wood, para, (d, it) => { d.rotation.y = it[3]; });
-  inst(w, tr(new THREE.ConeGeometry(1.35, 0.5, 8, 1, true), 0.5, 2.45, 0.45), new THREE.MeshStandardMaterial({ roughness: 0.8, side: THREE.DoubleSide }), para, (d, it, i, im) => { d.rotation.y = it[3]; im.setColorAt(i, col.setHex(it[4])); });
-  inst(w, new THREE.SphereGeometry(0.17, 7, 5).scale(1, 0.75, 1), new THREE.MeshStandardMaterial({ roughness: 0.8 }), goods, (d, it, i, im) => { im.setColorAt(i, col.setHex(it[3])); }, false);
-  // kiosques peints avec enseigne
-  inst(w, mergeGeo([tr(new THREE.BoxGeometry(2.1, 2.2, 1.5), 0, 1.1, 0), tr(new THREE.BoxGeometry(2.4, 0.07, 1.1), 0, 2.2, 1.0, 0.18)]), new THREE.MeshStandardMaterial({ roughness: 0.7, metalness: 0.2 }), kiosks, (d, it, i, im) => { d.rotation.y = it[3]; im.setColorAt(i, col.setHex(it[4])); });
-  const KT = w.cfg.en ? [['AIRTIME', 'TRANSFER'], ['HOT BREAD'], ['PHOTOCOPY', 'PRINTING'], ['COLD DRINKS']] : [['CRÉDIT', 'TRANSFERT'], ['PAIN CHAUD'], ['PHOTOCOPIE', 'SAISIE'], ['BOISSONS FRAÎCHES']];
-  const ktex = KT.map((t, i) => new THREE.MeshStandardMaterial({ map: signTexture(t, { bg: ['#f5c542', '#7a1f17', '#124b8a', '#0d6f73'][i], fg: i === 0 ? '#111' : '#fff', border: null, w: 256, h: 96 }), roughness: 0.6 })), kg = new THREE.PlaneGeometry(1.9, 0.55), dark = new THREE.MeshStandardMaterial({ color: 0x15191d, roughness: 0.6 }), og = new THREE.PlaneGeometry(1.5, 0.9);
-  for (const k of kiosks) { const c = Math.cos(k[3]), s = Math.sin(k[3]); const m = new THREE.Mesh(kg, ktex[k[5]]); m.position.set(k[0] + s * 0.76, 1.9, k[2] + c * 0.76); m.rotation.y = k[3]; w.group.add(m); const o = new THREE.Mesh(og, dark); o.position.set(k[0] + s * 0.757, 1.1, k[2] + c * 0.757); o.rotation.y = k[3]; w.group.add(o); }
-  // vulcanisateurs : piles de pneus
-  const tl = []; for (const t of tyres) { for (let k = 0; k < 5; k++) tl.push([t[0], 0.11 + k * 0.2, t[2], k * 0.7]); tl.push([t[0] + 0.75, 0.33, t[2] + 0.2, 99]); w.board([w.T('VULCANISATEUR', 'VULCANIZER'), w.T('COLLAGE — PNEUS', 'TYRE REPAIR')], t[0] - Math.cos(t[3]) * 1.3, t[2] + Math.sin(t[3]) * 1.3, t[3] + Math.PI / 2, 2.4, 0.9, 2.3, { bg: '#f2efe6', fg: '#111', border: '#b3261e', h: 110, w: 300 }); }
-  inst(w, new THREE.TorusGeometry(0.27, 0.1, 6, 14).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x121212, roughness: 0.9 }), tl, (d, it) => { if (it[3] === 99) d.rotation.x = Math.PI / 2 - 0.25; else d.rotation.y = it[3]; });
+  // ---------- commerces de trottoir : crédit, cafétéria, cuisine de rue, couture, pagnes, kiosques, vulcanisateur… ----------
+  const R = w.rue, PC = ['#c0392b', '#2471a3', '#d4ac0d', '#1e8449', '#ca6f1e', '#7d3c98', '#e9e6dc'], KC = ['#1f5fa8', '#d9a514', '#c9361f', '#1b7a52', '#2f8f9a', '#8a3f2a'], ou = {}, loin = (k, x, z, d) => !(ou[k] || []).some(p => (p[0] - x) ** 2 + (p[1] - z) ** 2 < d * d), note = (k, x, z) => (ou[k] = ou[k] || []).push([x, z]);
+  const SORTES = afr ? { parasol: 30, cafet: 13, cuisine: 14, kios: 17, couture: 8, pagnes: 7, char2: 6, pneus: 5, sacs: 4, char0: 3, char1: 3, bidons: 2, jarres: 3 } : { kios: 60, caisses: 12, banc: 28 }, SW = Object.values(SORTES).reduce((x, y) => x + y), sorte = () => { let r = rng() * SW; for (const k in SORTES) if ((r -= SORTES[k]) < 0) return k; return 'parasol'; };
+  const DN = E => (E.e.cls > 3 ? 0 : (E.e.cls <= 2 ? 0.3 : 0.12) * (c => (c < 500 ? 1.4 : c < 1000 ? 0.85 : 0.5))(core((E.n.x + E.m.x) / 2, (E.n.z + E.m.z) / 2))), maxP = afr ? 260 : 60, FD = Math.min(1, maxP * 2.2 / Math.max(1, edges.reduce((t, E) => t + DN(E) * E.l / 11, 0))); let nP = 0, nK = 0;
+  const pose = (E, s, side, k, o = {}) => { // au bord du trottoir, face à la rue
+    const nx = -E.dz * side, nz = E.dx * side, [hx, hz] = EMPRISE[k], off = E.e.w / 2 + (o.recul ?? 1.35) + hz, x = E.n.x + E.dx * s + nx * off, z = E.n.z + E.dz * s + nz * off; if (nearPoi(x, z, 7)) return false; for (const t of [-hx, 0, hx]) if (!w.free(x + E.dx * t, z + E.dz * t, hz + 0.15) || w.onRoad(x + E.dx * t + nx * 0.3, z + E.dz * t + nz * 0.3)) return false; if (!claim(x, z, Math.max(hx, hz))) return false;
+    R.add(k, x, z, Math.atan2(-nx, -nz) + (o.a || 0), o); return [x, z]; };
+  for (const E of edges) { const dn = DN(E) * FD; if (!dn) continue; for (let s = 6; s < E.l - 5; s += 11) { if (rng() > dn || nP >= maxP) continue; let k = sorte(); for (let t = 0; t < 4 && !loin(k, E.n.x + E.dx * s, E.n.z + E.dz * s, k === 'parasol' ? 26 : 48); t++) k = sorte(); const side = rng() < 0.5 ? 1 : -1, q = k === 'kios' ? k + nK % 4 : k, c = k === 'kios' ? KC[rng() * KC.length | 0] : PC[rng() * PC.length | 0], P = pose(E, s, side, q, { c }); if (!P) continue; nP++; note(k, P[0], P[1]); if (k === 'kios') nK++;
+    if (k === 'kios' || k === 'cafet') { if (rng() < 0.55) pose(E, s + 2.1, side, 'caisses', { c: PC[rng() * 6 | 0], gens: '', recul: 1.6 }); if (rng() < 0.6) pose(E, s - 2.0, side, 'chaise', { c: PC[rng() * 7 | 0], a: (rng() - 0.5) * 1.4 }); } } }
+  // petits panneaux peints à la main et poubelles
+  if (afr) for (const E of edges) if (E.e.cls <= 3 && E.l > 24 && rng() < 0.2 && (ou.pan || []).length < 54) { const k = 'pan' + (rng() * 3 | 0), s = 8 + rng() * (E.l - 16), side = rng() < 0.5 ? 1 : -1, x = E.n.x + E.dx * s - E.dz * side * (E.e.w / 2 + 1.7), z = E.n.z + E.dz * s + E.dx * side * (E.e.w / 2 + 1.7); if (loin('pan', x, z, 90) && w.free(x, z, 0.8) && !w.onRoad(x, z) && !nearPoi(x, z, 7) && claim(x, z, 0.8)) { R.add(k, x, z, Math.atan2(E.dx, E.dz) + (rng() - 0.5) * 0.3); note('pan', x, z); } }
+  w.inst.lamp.forEach((l, i) => { if (i % 5) return; const x = l[0] + Math.sin(l[3]) * 1.1, z = l[2] + Math.cos(l[3]) * 1.1; if (w.free(x, z, 0.35) && !w.onRoad(x, z) && claim(x, z, 0.35)) R.add('poubelle', x, z, rng() * 6, { c: ['#1b7a52', '#2471a3', '#1b7a52', '#d4ac0d'][i % 4] }); });
+  // cours des maisons : linge qui sèche, jarres, bancs, paillotes, voisins qui causent
+  if (afr) { const CR = [['linge', 2.1], ['jarres', 1.1], ['banc', 1], ['chaise', 1.5], ['linge', 2.1], ['apatam', 2.9], ['bidons', 0.95], ['chaise', 1.5], ['linge', 2.1], ['caisses', 0.7]], bb = w.data.b, mer = (x, z) => w.shore && z > w.shoreZ(x) - 84; let n = 0;
+    for (let i = 0; i < 9000 && n < 340; i++) { const b = bb[rng() * bb.length | 0], j = 2 + 2 * (rng() * (b.length - 2) / 2 | 0), a = rng() * 6.283, [k, r] = CR[n % CR.length], d = r + 0.8 + rng() * 3.5, x = b[j] / 10 + Math.cos(a) * d, z = b[j + 1] / 10 + Math.sin(a) * d; if (mer(x, z) || w.onRoad(x, z) || !w.free(x, z, r) || nearPoi(x, z, 15) || !claim(x, z, r)) continue; n++; const h = rng() * 6.283;
+      if (k === 'chaise') { const m = 2 + (rng() * 3 | 0), G = []; for (let q = 0; q < m; q++) { const t = q / m * 6.283 + rng() * 0.4, u = Math.sin(t) * 0.95, v = Math.cos(t) * 0.95; R.add('chaise', x + u * Math.cos(h) + v * Math.sin(h), z - u * Math.sin(h) + v * Math.cos(h), h + t + Math.PI, { c: PC[(n + q) % 7], gens: '' }); G.push([u, v, t + Math.PI, ['sit'], null, 0.62, 0.53]); } R.postes.push({ id: 'c' + n, x, z, h, G, k: 'chaise' }); }
+      else R.add(k, x, z, h, { c: PC[n % 6] }); } }
   // bougainvilliers sur les murs (plantes en vraies feuilles, voir detail.js)
   if (afr) w.bushes = bushes; else {
   const BC = [0xc2185b, 0xd81b60, 0xe65100, 0xf06292, 0x2e7d32];
