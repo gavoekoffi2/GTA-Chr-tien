@@ -26,6 +26,19 @@ export const CREDITS = 'Musique : Kevin MacLeod (incompetech.com), licence Creat
 
 let ctx = null, master = null, noiseBuf = null;
 const env = { hum: null, waves: null, engine: null, engGain: null, engFilter: null };
+// Klaxons du garage. Airs du domaine public ; [note MIDI, durée en temps]
+export const HORNS = [
+  { ic: '📯', n: ['D’origine', 'Original'], d: ['Simple et poli', 'Simple and polite'], p: 0 },
+  { ic: '🚛', n: ['Trompe de route', 'Road horn'], d: ['On t’entend jusqu’à Tsévié', 'They hear you across town'], p: 600, air: [233, 311, 370] },
+  { ic: '🔔', n: ['Cloche gankogui', 'Gankogui bell'], d: ['Le rythme des fêtes éwé', 'The rhythm of Ewe celebrations'], p: 800, bell: 'X.x.xx.x.x.x', b: 0.13 },
+  { ic: '🎺', n: ['Amazing Grace', 'Amazing Grace'], d: ['« Grâce infinie »', 'How sweet the sound'], p: 1200, b: 0.25, low: 12, song: [[62, 1], [67, 2], [71, 0.5], [67, 0.5], [71, 2], [69, 1], [67, 2], [64, 1], [62, 3]] },
+  { ic: '👑', n: ['À toi la gloire', 'Thine Be the Glory'], d: ['Haendel', 'Handel'], p: 1200, b: 0.27, low: 12, song: [[74, 2], [71, 1.5], [72, 0.5], [74, 2], [67, 2], [69, 0.5], [71, 0.5], [72, 0.5], [74, 0.5], [72, 1], [71, 1], [69, 3]] },
+  { ic: '🙌', n: ['Alléluia', 'Hallelujah'], d: ['Haendel, Le Messie', 'Handel, Messiah'], p: 1500, b: 0.36, low: 12, song: [[74, 1.5], [69, 0.5], [71, 0.5], [69, 1.5], [74, 1.5], [69, 0.5], [71, 0.5], [69, 1.5], [74, 0.25], [74, 0.25], [73, 0.5], [74, 0.8], [0, 0.2], [74, 0.25], [74, 0.25], [73, 0.5], [74, 1.4]] },
+  { ic: '☀️', n: ['Hymne à la joie', 'Ode to Joy'], d: ['Beethoven', 'Beethoven'], p: 1000, b: 0.2, low: 8, song: [[76, 1], [76, 1], [77, 1], [79, 1], [79, 1], [77, 1], [76, 1], [74, 1], [72, 1], [72, 1], [74, 1], [76, 1], [76, 1.5], [74, 0.5], [74, 2]] },
+  { ic: '🎷', n: ['Oh when the saints', 'Oh When the Saints'], d: ['La fanfare des saints', 'The saints’ marching band'], p: 1000, b: 0.155, low: 5, song: [[67, 1], [71, 1], [72, 1], [74, 5], [67, 1], [71, 1], [72, 1], [74, 5], [67, 1], [71, 1], [72, 1], [74, 2], [71, 2], [67, 2], [71, 2], [69, 4]] },
+  { ic: '🎄', n: ['Vive le vent', 'Jingle Bells'], d: ['Pour Noël… ou toute l’année', 'For Christmas… or all year'], p: 800, b: 0.17, song: [[76, 1], [76, 1], [76, 2], [76, 1], [76, 1], [76, 2], [76, 1], [79, 1], [72, 1.5], [74, 0.5], [76, 3]] },
+];
+
 export const audio = {
   el: null, station: 0, order: [], idx: 0, vol: 0, target: 0, now: null, count: 0, onTrack: null, special: null, unlocked: false,
   duck: false, ctxState: { rain: 0, inVehicle: false, speed: 0, moto: false, shore: 0, busy: false, menu: false, night: 0, africa: true },
@@ -97,7 +110,14 @@ export const audio = {
   splash() { this.noise(0, 0.22, 0.25, 1800, 500, 'bandpass'); },
   // l'animateur parle par-dessus la musique (voix françaises enregistrées)
   host(id) { if (S.lang !== 'fr' || !this.enabled() || this.ctxState.busy) return; const n = HOSTS[id]; if (!n) return; const a = new Audio(`assets/voice/r_${id}_${1 + Math.random() * n | 0}.mp3`); a.volume = Math.min(1, this.vol * 1.5 + 0.1); this.duck = true; a.onended = a.onerror = () => { this.duck = false; }; a.play().catch(() => { this.duck = false; }); },
-  horn(moto) { if (moto) { this.beep(720, 0, 0.16, 0.16, 'square'); this.beep(720, 0.2, 0.2, 0.16, 'square'); } else { this.beep(415, 0, 0.42, 0.14, 'square'); this.beep(523, 0, 0.42, 0.12, 'square'); } },
+  // trompe à air : deux anches un peu désaccordées, attaque franche
+  pipe(f, t0, d, vol = 0.075) { if (!ctx || !this.enabled()) return; const t = ctx.currentTime + t0, g = ctx.createGain(), lp = ctx.createBiquadFilter(), hp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = Math.min(5200, f * 5 + 900); hp.type = 'highpass'; hp.frequency.value = 240; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.018); g.gain.setValueAtTime(vol, t + Math.max(0.03, d - 0.05)); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.05); for (const [k, ty] of [[1, 'sawtooth'], [1.006, 'sawtooth'], [2.003, 'square']]) { const o = ctx.createOscillator(), q = ctx.createGain(); q.gain.value = k > 2 ? 0.22 : 0.6; o.type = ty; o.frequency.setValueAtTime(f * k * 0.985, t); o.frequency.linearRampToValueAtTime(f * k, t + 0.03); o.connect(q).connect(lp); o.start(t); o.stop(t + d + 0.08); } lp.connect(hp).connect(g).connect(ctx.destination); },
+  bell(f, t0, vol = 0.12) { if (!ctx || !this.enabled()) return; const t = ctx.currentTime + t0; for (const [k, a, d] of [[1, 1, 0.34], [1.52, 0.6, 0.2], [2.73, 0.4, 0.12], [4.1, 0.25, 0.07]]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'triangle'; o.frequency.value = f * k; g.gain.setValueAtTime(vol * a, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + d + 0.02); } },
+  horn(moto, id = 0) {
+    const h = HORNS[id] || HORNS[0]; if (ctx && ctx.state === 'suspended') ctx.resume(); const now = ctx ? ctx.currentTime : 0; if (h.song) { if (now < (this.hornEnd || 0)) return; let t = 0; for (const [n, d] of h.song) { const T = d * h.b; if (n) { this.pipe(440 * Math.pow(2, (n - 69) / 12), t, T * 0.9); if (h.low) this.pipe(440 * Math.pow(2, (n - 69 - h.low) / 12), t, T * 0.9, 0.045); } t += T; } this.hornEnd = now + t + 0.1; return; }
+    if (h.bell) { if (now < (this.hornEnd || 0)) return; for (let i = 0; i < 24; i++) { const c = h.bell[i % 12]; if (c !== '.') this.bell(c === 'X' ? 587 : 880, i * h.b, c === 'X' ? 0.15 : 0.11); } this.hornEnd = now + 24 * h.b; return; }
+    if (h.air) { for (const f of h.air) this.pipe(f, 0, 0.85, 0.085); return; }
+    if (moto) { this.beep(720, 0, 0.16, 0.16, 'square'); this.beep(720, 0.2, 0.2, 0.16, 'square'); } else { this.beep(415, 0, 0.42, 0.14, 'square'); this.beep(523, 0, 0.42, 0.12, 'square'); } },
 
   update(dt) {
     const c = this.ctxState, on = this.enabled(), mode = this.musicMode();

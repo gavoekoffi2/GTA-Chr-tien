@@ -36,10 +36,15 @@ export async function loadVehicleHD(type) { // version détaillée, chargée en 
 const DUST = V(0.5), VS = 'attribute vec4 aC,aM; varying vec4 vCo; varying vec3 vMa,vLp; flat varying float vK;\n', FS = 'varying vec4 vCo; varying vec3 vMa,vLp; flat varying float vK;\n';
 const N3 = 'float zh1(float n){return fract(sin(n)*43758.5453);} float zq3(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); float n=dot(i,vec3(1.,57.,113.)); return mix(mix(mix(zh1(n),zh1(n+1.),f.x),mix(zh1(n+57.),zh1(n+58.),f.x),f.y),mix(mix(zh1(n+113.),zh1(n+114.),f.x),mix(zh1(n+170.),zh1(n+171.),f.x),f.y),f.z); }\n';
 const vert = s => VS + s.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCo=vec4(aC.rgb*aC.rgb,aC.a); vMa=vec3(aM.x,aM.y,aM.w); vK=floor(aM.z*255.+.5); vLp=position;');
+// lavage : image 3D autour du véhicule (R mousse, V propreté) et passage du monde vers cette image
+export const LAVE = { tex: V(null), m: V(new THREE.Matrix4()) };
+const LV = 'uniform mat4 zLm; varying vec3 vLw;\n', LF = 'uniform sampler3D zLave; varying vec3 vLw; vec2 zLv; float zMo;\nvoid zmousse(){ zLv=texture(zLave,vLw).rg; vec3 p=vLp; float b=zq3(p*26.)*.45+zq3(p*63.)*.35+zq3(p*131.)*.2; zMo=smoothstep(.34,.56,zLv.r*1.15+(b-.5)*.85*(1.-zLv.r*.55))*(.82+.18*b); }\n';
+const lave = (m, sh) => { if (!m.defines || !m.defines.ZLAVE) return; sh.uniforms.zLave = LAVE.tex; sh.uniforms.zLm = LAVE.m; sh.vertexShader = LV + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLw=(zLm*modelMatrix*vec4(position,1.)).xyz;'); };
+export function matLavage(b, on) { b.mat.c.defines = { ...b.mat.c.defines }; if (on) b.mat.c.defines.ZLAVE = 1; else delete b.mat.c.defines.ZLAVE; b.mat.c.needsUpdate = true; const g = on ? (b.mat.vl = glassMat(b.dirt)) : VM.glass; for (const m of b.all) if (m.userData.k === 'v') m.material = g; if (!on && b.mat.vl) { b.mat.vl.dispose(); b.mat.vl = null; } }
 function bodyHook(m, st, dirt) {
   m.onBeforeCompile = sh => {
-    bind(sh); sh.uniforms.zE = st; sh.uniforms.zDirt = dirt; sh.vertexShader = vert(sh.vertexShader);
-    sh.fragmentShader = FS + 'uniform float zE[10]; uniform float zDirt; float zDu,zPa;\n' + N3 + sh.fragmentShader
+    bind(sh); sh.uniforms.zE = st; sh.uniforms.zDirt = dirt; lave(m, sh); sh.vertexShader = vert(sh.vertexShader);
+    sh.fragmentShader = FS + 'uniform float zE[10]; uniform float zDirt; float zDu,zPa;\n' + N3 + (m.defines.ZLAVE ? LF : '') + sh.fragmentShader
       .replace('#include <map_fragment>', `zPa=vK==1.?1.:0.;
  #if ZLOD < 2
   float zn=zq3(vLp*vec3(5.,5.,3.))*.5+zq3(vLp*17.)*.3+zq3(vLp*61.)*.2;
@@ -47,46 +52,70 @@ function bodyHook(m, st, dirt) {
   float zn=.5;
  #endif
  zDu=clamp(smoothstep(.22,.95,vMa.z*1.25+(zn-.5)*.75)*zDirt*1.35+zDirt*.09*zn,0.,1.);
+ #ifdef ZLAVE
+  zmousse(); zDu=max(zDu,.55*zDirt*(.6+.8*zn))*(1.-zLv.g)*(1.-zMo);
+ #endif
  vec3 zb=zPa>.5?diffuseColor.rgb:vCo.rgb;
  #ifdef USE_INSTANCING_COLOR
   if(zPa>.5) zb*=vColor.rgb;
  #endif
- diffuseColor.rgb=mix(zb,vec3(.36,.215,.125)*(.75+.5*zn),zDu*.82);`)
+ diffuseColor.rgb=mix(zb,vec3(.36,.215,.125)*(.75+.5*zn),zDu*.82);
+ #ifdef ZLAVE
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.9,.95),zMo); zPa*=1.-zMo; zDu=max(zDu,zMo);
+ #endif`)
       .replace('#include <color_fragment>', '').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(mix(max(vMa.x,.05),roughness,zPa),.92,zDu);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=mix(vMa.y,metalness,zPa)*(1.-zDu);')
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\n material.clearcoat*=zPa*(1.-zDu*.92); material.clearcoatRoughness=clamp(material.clearcoatRoughness+zDu*.5,0.03,1.);\n#endif')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_IRIDESCENCE\n material.iridescence*=zPa*(1.-zDu);\n#endif\n#ifdef USE_CLEARCOAT\n material.clearcoat*=zPa*(1.-zDu*.92); material.clearcoatRoughness=clamp(material.clearcoatRoughness+zDu*.5,0.03,1.);\n#endif')
       .replace('#include <emissivemap_fragment>', 'if(vK>1.5) totalEmissiveRadiance+=vCo.rgb*zE[int(vK+.5)];')
       .replace('#include <aomap_fragment>', '{ float a=vCo.a,s=clamp(a*1.5-.25,0.,1.); reflectedLight.indirectDiffuse*=a; reflectedLight.directDiffuse*=mix(.4,1.,smoothstep(0.,.5,a)); reflectedLight.indirectSpecular*=s; reflectedLight.directSpecular*=s;\n#ifdef USE_CLEARCOAT\n clearcoatSpecularIndirect*=s;\n#endif\n }');
   };
-  m.customProgramCacheKey = () => 'zcar' + (m.isMeshPhysicalMaterial ? 1 : 0) + m.defines.ZLOD; return m;
+  m.customProgramCacheKey = () => 'zcar' + (m.isMeshPhysicalMaterial ? 1 : 0) + m.defines.ZLOD + (m.defines.ZLAVE ? 'l' : ''); return m;
 }
 function bodyMat(color, st, dirt = DUST, simple = !HQ) { // vernis automobile
-  const c = new THREE.Color(color), l = c.r * 0.3 + c.g * 0.59 + c.b * 0.11, met = l > 0.75 || l < 0.03 ? 0 : 0.32, m = simple ? new THREE.MeshStandardMaterial({ color, roughness: 0.2, metalness: met * 0.5 }) : new THREE.MeshPhysicalMaterial({ color, roughness: 0.42, metalness: met, clearcoat: 1, clearcoatRoughness: 0.035 });
-  m.defines = { ...m.defines, ZLOD: simple ? 2 : 0 }; return bodyHook(m, st, dirt);
+  const m = simple ? new THREE.MeshStandardMaterial() : new THREE.MeshPhysicalMaterial({ clearcoat: 1 }); finition(m, color, 0); m.defines = { ...m.defines, ZLOD: simple ? 2 : 0 }; return bodyHook(m, st, dirt);
+}
+// 0 vernis, 1 métallisé, 2 mat, 3 nacré
+export function finition(m, color, f = 0) {
+  const c = m.color.set(color), l = c.r * 0.3 + c.g * 0.59 + c.b * 0.11, met = f === 1 ? 0.72 : f === 3 ? 0.5 : f === 2 || l > 0.75 || l < 0.03 ? 0 : 0.32, ph = m.isMeshPhysicalMaterial;
+  m.metalness = ph ? met : met * 0.5; m.roughness = f === 2 ? 0.55 : f === 1 ? (ph ? 0.3 : 0.24) : ph ? 0.42 : 0.2; if (!ph) return m; m.clearcoat = f === 2 ? 0 : 1; m.clearcoatRoughness = 0.035; const ir = f === 3 ? 1 : 0; if (m.iridescence !== ir) { m.iridescence = ir; m.iridescenceIOR = 1.6; m.iridescenceThicknessMinimum = 260; m.iridescenceThicknessMaximum = 420; m.needsUpdate = true; } return m;
 }
 const OFF = V([0, 0, 0.06, 0.04, 0.05, 0.02, 0.03, 0.03, 0.03, 0.02]);
 // verre : reflets pleins posés sur une teinte légère (mélange prémultiplié), teinte et opacité par sommet
-function glassMat() {
+function glassMat(dirt) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.03, metalness: 0, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
-  m.onBeforeCompile = sh => { bind(sh); sh.vertexShader = vert(sh.vertexShader); sh.fragmentShader = '#define ZPREM\n' + FS + sh.fragmentShader.replace('#include <map_fragment>', 'diffuseColor=vec4(vCo.rgb,vCo.a);').replace('#include <opaque_fragment>', 'vec3 zsp=reflectedLight.directSpecular+reflectedLight.indirectSpecular; gl_FragColor=vec4(zsp+(reflectedLight.directDiffuse+reflectedLight.indirectDiffuse)*diffuseColor.a,clamp(diffuseColor.a+pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),4.)*.5,0.,1.));'); };
-  m.customProgramCacheKey = () => 'zverre'; return m;
+  if (dirt) m.defines = { ZLAVE: 1 };
+  m.onBeforeCompile = sh => { bind(sh); if (dirt) sh.uniforms.zDirt = dirt; lave(m, sh); sh.vertexShader = vert(sh.vertexShader); sh.fragmentShader = '#define ZPREM\n' + FS + (dirt ? 'uniform float zDirt;\n' + N3 + LF : '') + sh.fragmentShader.replace('#include <map_fragment>', 'diffuseColor=vec4(vCo.rgb,vCo.a);' + (dirt ? ' zmousse(); { float s=clamp(zDirt*.75*(.5+zq3(vLp*9.)),0.,.8)*(1.-zLv.g); diffuseColor=mix(mix(diffuseColor,vec4(.36,.215,.125,1.),s),vec4(.86,.9,.95,1.),zMo); }' : '')).replace('#include <roughnessmap_fragment>', dirt ? 'float roughnessFactor=mix(roughness,.9,max(zMo,zDirt*.6*(1.-zLv.g)));' : '#include <roughnessmap_fragment>').replace('#include <opaque_fragment>', 'vec3 zsp=reflectedLight.directSpecular+reflectedLight.indirectSpecular; gl_FragColor=vec4(zsp+(reflectedLight.directDiffuse+reflectedLight.indirectDiffuse)*diffuseColor.a,clamp(diffuseColor.a+pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),4.)*.5,0.,1.));'); };
+  m.customProgramCacheKey = () => (dirt ? 'zverreL' : 'zverre'); return m;
 }
 export const VM = { solid: bodyMat(0xffffff, OFF, V(0.35), true), glass: glassMat(), beam: new THREE.MeshBasicMaterial({ color: 0xfff0c8, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }) };
-export function setVehicleNight(n) { NIGHT = n; VM.beam.opacity = n * 0.3; for (const b of LIVE) lights(b); }
+export function setVehicleNight(n) { NIGHT = n; VM.beam.opacity = n * 0.3; for (const b of LIVE) { if (!b.fix) lights(b); if (b.ng) b.ng.material.opacity = 0.05 + 0.95 * n; } }
 { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d'), gr = g.createRadialGradient(64, 110, 4, 64, 60, 70); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); VM.beam.map = new THREE.CanvasTexture(cv); }
 const BEAM = new THREE.PlaneGeometry(1, 1); BEAM.rotateX(-Math.PI / 2); BEAM.userData.shared = true;
+
+// lueur au sol, sous la caisse
+const NEON = new THREE.PlaneGeometry(1, 1); NEON.rotateX(-Math.PI / 2); NEON.userData.shared = true; let NT = null;
+function neon(b, c) {
+  if (b.ng) { b.group.remove(b.ng); b.ng.material.dispose(); b.ng = null; } if (!c) return;
+  if (!NT) { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d'), im = g.createImageData(128, 128); for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) { const u = Math.abs(x / 63.5 - 1), v = Math.abs(y / 63.5 - 1), d = Math.max(0, Math.hypot(Math.max(0, u - 0.42), Math.max(0, v - 0.62)) * 2.1), k = Math.pow(Math.max(0, 1 - d), 2.2) * 255; im.data.set([k, k, k, 255], (y * 128 + x) * 4); } g.putImageData(im, 0, 0); NT = new THREE.CanvasTexture(cv); }
+  const m = new THREE.Mesh(NEON, new THREE.MeshBasicMaterial({ map: NT, color: c, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); const n = b.kit; m.scale.set((n.larg || 0.75) + 1.5, 1, n.z1 - n.z0 + 1.3); m.position.set(0, 0.045, (n.z1 + n.z0) / 2); m.renderOrder = 2; m.userData.neon = true; m.material.opacity = 0.05 + 0.95 * NIGHT; b.group.add(m); b.ng = m; m.material.color.multiplyScalar(1.1);
+}
 
 // textes peints : plaques (numéros fictifs), TAXI, AMBULANCE, ligne de bus, slogans sur la lunette comme sur les taxis d'Afrique de l'Ouest
 const PLATES = { lome: ['TG 4821 AK', 'TG 7305 BD', 'TG 1968 AZ'], cotonou: ['BJ 3907 RB', 'AK 5521 RB', 'BL 2046 RB'], accra: ['GR 4512-21', 'GT 908-19', 'GW 7731-22'], abidjan: ['4127 HK 01', '8830 JB 01', '2219 FG 01'], lagos: ['LSD 482 AK', 'KJA 715 BT', 'EPE 209 XA'], paris: ['GA-482-KT', 'FR-915-LM', 'EZ-307-PB'], london: ['LD21 KFT', 'LB19 XPA', 'LK70 RNE'] };
 const SLOG_FR = ['MERCI SEIGNEUR', 'DIEU EST FIDÈLE', 'PSAUME 23', 'AVEC DIEU, TOUT EST POSSIBLE', 'JÉSUS EST MON BERGER', 'LA PATIENCE EST D’OR', 'DIEU PREND SOIN DE NOUS', 'AIMEZ-VOUS LES UNS LES AUTRES'], SLOG_EN = ['THANK YOU LORD', 'GOD IS FAITHFUL', 'PSALM 23', 'WITH GOD ALL IS POSSIBLE', 'JESUS IS MY SHEPHERD', 'GOD’S TIME IS BEST', 'BLESSED TO BLESS', 'LOVE ONE ANOTHER'];
+const LIG = 20, OWN = {}; // 16 et 17 : slogans du joueur (deux-roues, quatre roues), 18 et 19 : ses plaques
 const TX = new THREE.CanvasTexture(document.createElement('canvas')); TX.colorSpace = THREE.SRGBColorSpace; TX.anisotropy = 8; const TM = new Map();
+let CITY = 'lome';
+export const slogans = city => { const en = city === 'accra' || city === 'lagos' || city === 'london', l = (en ? SLOG_EN : SLOG_FR).slice(); if (city === 'lome') l[5] = 'AKPE NA MAWU'; return l; };
+export function setOwnText(row, t) { if (OWN[row] === t) return; OWN[row] = t; setPlateStyle(CITY); }
 export function setPlateStyle(city) {
-  const cv = TX.image; cv.width = 512; cv.height = 1024; const g = cv.getContext('2d'); g.clearRect(0, 0, 512, 1024); g.textAlign = 'center'; g.textBaseline = 'middle'; const en = city === 'accra' || city === 'lagos' || city === 'london';
+  CITY = city; const cv = TX.image; cv.width = 512; cv.height = LIG * 64; const g = cv.getContext('2d'); g.clearRect(0, 0, 512, LIG * 64); g.textAlign = 'center'; g.textBaseline = 'middle'; const en = city === 'accra' || city === 'lagos' || city === 'london';
   const row = (i, t, bg, fg, font, cadre) => { const y = i * 64; if (bg) { g.fillStyle = bg; g.fillRect(0, y, 512, 64); } if (cadre) { g.strokeStyle = fg; g.lineWidth = 4; g.strokeRect(5, y + 5, 502, 54); } g.fillStyle = fg; g.font = font; g.fillText(t, 256, y + 34, 470); };
   (PLATES[city] || PLATES.lome).forEach((t, i) => row(i, t, '#f3f3ec', '#15171a', 'bold 46px "Arial Narrow",Arial', 1)); row(3, 'TAXI', '#f2c200', '#141414', 'bold 56px Arial'); row(4, 'AMBULANCE', null, '#b3200f', 'bold 58px Arial'); row(5, en ? '12  CENTRAL MARKET' : '12  GRAND MARCHÉ', '#120a02', '#ffb32a', 'bold 44px "Courier New",monospace');
-  const sl = (en ? SLOG_EN : SLOG_FR).slice(); if (city === 'lome') sl[5] = 'AKPE NA MAWU'; sl.forEach((t, i) => row(6 + i, t, null, i % 3 === 1 ? '#ffd23c' : i % 3 === 2 ? '#ff5a3c' : '#ffffff', `bold ${t.length > 20 ? 34 : 46}px ${['Georgia,serif', 'Impact,"Arial Black",Arial', '"Trebuchet MS",Arial'][i % 3]}`)); TX.needsUpdate = true;
+  const sl = slogans(city), ecrit = (r, t, i) => row(r, t, null, i % 3 === 1 ? '#ffd23c' : i % 3 === 2 ? '#ff5a3c' : '#ffffff', `bold ${t.length > 20 ? 34 : 46}px ${['Georgia,serif', 'Impact,"Arial Black",Arial', '"Trebuchet MS",Arial'][i % 3]}`); sl.forEach((t, i) => ecrit(6 + i, t, i));
+  for (const r of [16, 17]) if (OWN[r]) { const i = Math.max(0, sl.indexOf(OWN[r])) % 3, fo = ['Georgia,serif', 'Impact,"Arial Black",Arial', '"Trebuchet MS",Arial'][i]; g.font = `bold 50px ${fo}`; const k = Math.min(58, 50 * 486 / g.measureText(OWN[r]).width); row(r, OWN[r], null, ['#ffffff', '#ffd23c', '#ff5a3c'][i], `bold ${k | 0}px ${fo}`); } for (const r of [18, 19]) if (OWN[r]) row(r, OWN[r], '#f3f3ec', '#15171a', 'bold 46px "Arial Narrow",Arial', 1); TX.needsUpdate = true;
 }
-function textMat(plate = 0, slogan = 9) { // rangée 15 : vide
-  const k = (plate % 3) * 10 + slogan; if (TM.has(k)) return TM.get(k); const m = new THREE.MeshStandardMaterial({ map: TX, roughness: 0.45, alphaTest: 0.45, side: THREE.DoubleSide }); m.onBeforeCompile = sh => { bind(sh); sh.uniforms.zRow = V(new THREE.Vector2(plate % 3, 6 + slogan)); sh.vertexShader = 'uniform vec2 zRow; attribute vec4 aM;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n{ float r=floor(aM.z*255.+.5); r=r<.5?zRow.x:r>3.5?zRow.y:r+2.; vMapUv=vec2(aM.x,1.-(r+1.-aM.y)/16.); }'); }; m.customProgramCacheKey = () => 'ztexte'; TM.set(k, m); return m;
+function textMat(plate = 0, slogan = 15) { // rangées de l'image ; 15 : vide
+  const k = plate * 100 + slogan; if (TM.has(k)) return TM.get(k); const m = new THREE.MeshStandardMaterial({ map: TX, roughness: 0.45, alphaTest: 0.45, side: THREE.DoubleSide }); m.onBeforeCompile = sh => { bind(sh); sh.uniforms.zRow = V(new THREE.Vector2(plate, slogan)); sh.vertexShader = 'uniform vec2 zRow; attribute vec4 aM;\n' + sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>\n{ float r=floor(aM.z*255.+.5); r=r<.5?zRow.x:r>3.5?zRow.y:r+2.; vMapUv=vec2(aM.x,1.-(r+1.-aM.y)/${LIG}.); }`); }; m.customProgramCacheKey = () => 'ztexte'; TM.set(k, m); return m;
 }
 setPlateStyle('lome');
 
@@ -96,17 +125,17 @@ function lights(b) { // rôles : 2 phare, 3 veilleuse, 4 feu arrière, 5 stop, 6
   const e = b.st.value, on = b.off ? 0 : 1, br = b.brake ? 1 : 0, f = b.blink ? (b.phase % 0.8 < 0.42 ? 5 : 0) : 0; e[2] = 0.08 + on * (0.5 + NIGHT * 9); e[3] = 0.05 + on * (0.7 + NIGHT * 2); e[4] = 0.05 + on * NIGHT * 1.8 + br * 3.5; e[5] = 0.03 + br * 7; e[6] = b.reverse ? 4 : 0.04; e[7] = 0.04 + (b.blink === 1 || b.blink === 3 ? f : 0); e[8] = 0.04 + (b.blink === 2 || b.blink === 3 ? f : 0); e[9] = on * (0.05 + NIGHT * 0.9);
 }
 function assemble(kit, color, o, type) {
-  const st = V(new Array(10).fill(0)), b = { group: new THREE.Group(), kit, st, all: [], phase: 0, type, mat: { c: bodyMat(color, st, o.dirt), v: VM.glass, p: textMat(o.plate || 0, o.slogan ?? 9), t: VM.solid, tp: textMat() } };
+  const st = V(new Array(10).fill(0)), b = { group: new THREE.Group(), kit, st, all: [], phase: 0, type, mat: { c: bodyMat(color, st, o.dirt, o.lux ? false : undefined), v: VM.glass, p: textMat(o.rp ?? (o.plate || 0) % 3, o.rs ?? 6 + (o.slogan ?? 9)), t: VM.solid, tp: textMat() } };
   b.add = (nom, parent) => { const L = kit.P[nom]; if (!L) return; for (const k in L[1]) { if ((k === 't' || k === 'tp') && type !== 'taxi') continue; const m = new THREE.Mesh(L[1][k], b.mat[k]); m.castShadow = m.receiveShadow = k === 'c' || k === 't'; if (k === 'v') m.renderOrder = 3; m.userData.L = L; m.userData.k = k; parent.add(m); b.all.push(m); } }; b.body = kit.pivot ? b.group : new THREE.Group(); if (!kit.pivot) b.group.add(b.body); b.add('corps', b.body); return b;
 }
 function finish(b) {
   LIVE.add(b); lights(b); b.lod = 1; b.free = () => { LIVE.delete(b); b.mat.c.dispose(); };
-  b.setLod = i => { if (i === b.lod) return; b.lod = i; for (const m of b.all) { const L = m.userData.L[i] || m.userData.L[1], g = L && L[m.userData.k]; m.visible = !!g && !(i === 2 && m.userData.wheel); if (g) m.geometry = g; } }; b.paint = c => { b.mat.c.color.set(c); }; return b;
+  b.setLod = i => { if (i === b.lod) return; b.lod = i; for (const m of b.all) { const L = m.userData.L[i] || m.userData.L[1], g = L && L[m.userData.k]; m.visible = !!g && !(i === 2 && m.userData.wheel); if (g) m.geometry = g; } }; b.paint = (c, f) => { finition(b.mat.c, c, f); }; b.glow = c => neon(b, c); return b;
 }
 // à chaque image : niveau de détail selon la distance, clignotants et feux de stop
 const HDK = { high: 1, medium: 0.6, low: 0.4 };
 export function updateVehicles(cam, dt, q) {
-  const k = HDK[q] || 1, near = q === 'high' ? 5 : q === 'medium' ? 2 : 1, L = []; for (const b of LIVE) { if (!b.group.parent) continue; b.dist = _v.setFromMatrixPosition(b.group.matrixWorld).distanceTo(cam.position) / (b.big || 1) / (b.hero ? 2 : 1); L.push(b); if (b.blink || b.dirtyL) { b.phase += dt; lights(b); b.dirtyL = false; } }
+  const k = HDK[q] || 1, near = q === 'high' ? 5 : q === 'medium' ? 2 : 1, L = []; for (const b of LIVE) { if (!b.group.parent || b.fix) continue; b.dist = _v.setFromMatrixPosition(b.group.matrixWorld).distanceTo(cam.position) / (b.big || 1) / (b.hero ? 2 : 1); L.push(b); if (b.blink || b.dirtyL) { b.phase += dt; lights(b); b.dirtyL = false; } }
   L.sort((a, b) => a.dist - b.dist); L.forEach((b, i) => b.setLod(b.dist < 22 * k && i < near && b.kit.P.corps[0] ? 0 : b.dist < 55 * k ? 1 : 2));
 }
 export function vehicleSignal(b, brake, reverse, blink) { if (b.brake !== brake || b.reverse !== reverse || b.blink !== blink) { b.brake = brake; b.reverse = reverse; b.blink = blink; b.dirtyL = true; } }

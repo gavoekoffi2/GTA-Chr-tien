@@ -5,7 +5,7 @@ const fresh = () => ({
   v: 2, lang: 'fr', char: 'kofi', name: '', top: 0, bottom: 0,
   city: 'lome', mode: 'walk',
   stats: { faith: 0, love: 0, wisdom: 0 }, money: 2000, energy: 100,
-  owned: { moto: false, car: false, helmet: false }, fuel: { moto: 4, car: 20 }, wardrobe: { t: [0], b: [0] },
+  owned: { moto: false, car: false, helmet: false }, garage: null, fuel: { moto: 4, car: 20 }, wardrobe: { t: [0], b: [0] },
   done: {}, verses: [], scrolls: {}, grade: 0, greeted: 0, jobs: 0, given: 0, radio: 0,
   settings: { quality: 'auto', sound: true, music: 'always' },
   started: false,

@@ -13,7 +13,8 @@ import { Crowd, makeMarker, makeItem } from './npc.js';
 import { Missions } from './missions.js';
 import { Economy, PRICE, fmt } from './economy.js';
 import { Activities, showBanner } from './activities.js';
-import { Jobs, upgradeVehicle } from './jobs.js';
+import { Jobs } from './jobs.js';
+import { Garage } from './garage.js';
 import { audio, STATIONS, CREDITS } from './audio.js';
 import { Light } from './light.js';
 import { Cinema, spots } from './cinema.js';
@@ -63,7 +64,7 @@ const G = {
   reward(r) { for (const k of ['faith', 'love', 'wisdom']) if (r[k]) S.stats[k] += k === 'wisdom' && S.up && S.up.bible ? Math.round(r[k] * 1.25) : r[k]; const m = (r.talents || 0) * 50 + (r.money || 0); if (m) S.money += m; if (this.light && this.light.list) this.light.deed(r); this.refreshHud(); },
   refreshHud() { const g = GRADES[S.grade]; ui.hud(L(g.name), g.icon); },
   sfx(name) { audio.sfx(name); },
-  onGrade() { if (S.grade >= 1 && !S.owned.moto) { S.owned.moto = true; this.spawnOwn('moto'); ui.toast(x('motoGift'), true, 6000); save(); } },
+  onGrade() { if (S.grade >= 1 && !this.garage.has('moto')) { this.garage.give('moto'); this.spawnOwn('moto'); ui.toast(x('motoGift'), true, 6000); save(); } },
   currentGoal() { const m = this.missions; if (!m) return null; if (m.active) { const pp = this.player.pos; let b = null, bd = 1e9; for (const q of m.targets) { const d = Math.hypot(q.x - pp.x, q.z - pp.z); if (d < bd) { bd = d; b = q; } } return b; } const g = m.idleGoal(); return g.x !== undefined ? g : null; },
 };
 window.G = G; window.S = S;
@@ -115,7 +116,7 @@ async function enterCity(id, spawn) {
   G.player.teleport(f.x, f.z, openHeading(world, f));
   G.crowd = new Crowd(G.scene, world, Q); await G.crowd.init(G.player.pos); progress(0.85);
   G.traffic = new Traffic(G.scene, world, Q, G.player.pos, camera); G.passants = new Passants(world, Q, camera); if (!weather.G) weather.init(G);
-  if (S.owned.moto) G.spawnOwn('moto'); if (S.owned.car) G.spawnOwn('sedan');
+  G.spawnOwn('moto'); G.spawnOwn('sedan');
   placeScrolls();
   if (!G.daily) { G.daily = new Daily(G); G.social = new Social(G); G.light = new Light(G); G.cinema = new Cinema(G); G.map = new BigMap(G); ui.onTalk = (who, open) => G.cinema.speak(who, open); } G.daily.setup(); G.light.setup();
   G.build = new Build(G); G.mate = new Mate(G); G.eco = new Economy(G); await G.eco.setup(); G.build.setup();
@@ -130,12 +131,7 @@ async function enterCity(id, spawn) {
 function openHeading(w, p) { let best = 0, bs = -1; const run = (a, m) => { let d = 0.8; while (d < m && w.free(p.x + Math.sin(a) * d, p.z + Math.cos(a) * d, 0.3)) d += 0.8; return Math.min(d, m); }; for (let i = 0; i < 24; i++) { const a = i / 24 * 6.283, s = run(a, 60) + run(a + Math.PI, 5) * 6; if (s > bs) { bs = s; best = a; } } return best; }
 // modèles très détaillés des véhicules : chargés en arrière-plan, sans retarder le jeu
 async function richVehicles() { const L = Q === 'high' ? ['moto', 'sedan', 'hatch', 'minibus', 'suv', 'pickup', 'scooter', 'trike', 'ambulance', 'bus', 'truck'] : Q === 'medium' ? ['moto', 'sedan'] : []; await new Promise(r => setTimeout(r, 2500)); for (const t of L) await loadVehicleHD(t).catch(e => console.warn(e)); }
-G.spawnOwn = function (type) {
-  const key = type === 'moto' ? 'moto' : 'car'; if (!S.owned[key]) return null;
-  let v = this.vehicles.find(q => q.type === type && !q.lent);
-  if (!v) { v = new Vehicle(type, type === 'moto' ? 0x1f5fa8 : 0xf4f4f0, this.scene, { rhd: !!this.world.cfg.left, plate: 2 }); v.owned = true; v.fuel = Math.min(v.tank, S.fuel[key]); v.marker = makeMarker(0x7dd87d, false); v.marker.userData.dia.position.y = type === 'moto' ? 1.9 : 2.2; this.scene.add(v.marker); const d = v.dispose.bind(v); v.dispose = () => { this.scene.remove(v.marker); d(); }; this.vehicles.push(v); }
-  const pp = this.player.pos, s = this.world.roadside(pp.x, pp.z, type === 'moto' ? 2.5 : 8), p = this.world.freeNear(s.x, s.z, 1.2); v.place(p.x, p.z, s.h); v.pos.y = this.world.groundY(p.x, p.z); upgradeVehicle(v); return v;
-};
+G.garage = new Garage(G); G.spawnOwn = type => G.garage.spawn(type); G.setRatio = setRatio;
 async function setCharacter(id) { const ch = await createCharacter(id); await applyOutfit(ch, S.top, S.bottom); G.player.setCharacter(ch); S.char = id; }
 function placeScrolls() {
   const w = G.world, rng = rng32(w.id.charCodeAt(0) * 131 + w.id.length), ch = w.poi('church'), ci = Object.keys(CITIES).indexOf(w.id);
@@ -184,7 +180,7 @@ function phoneHome() {
     <div class="apps">${app(0, '✝', L(t[0]), 'linear-gradient(#f9d766,#c98f17)')}${app('map', '🗺', L(['Carte', 'Map']), 'linear-gradient(#58c08a,#1e7d58)')}${app(8, '🔥', L(t[8]), 'linear-gradient(#ff9a4c,#d5431f)', left || '')}${app(7, '💬', L(t[7]), 'linear-gradient(#5fc8f5,#1c6fc0)', un ? Math.min(9, un) : '')}
     ${app('photo', '📷', 'Photo', 'linear-gradient(#e6e9ee,#9aa3ad)')}${app(1, '📖', L(t[1]), 'linear-gradient(#8a5a35,#4b2c15)')}${app(5, '🎯', L(t[5]), 'linear-gradient(#f0687e,#b52145)')}${app(9, '🧱', L(t[9]), 'linear-gradient(#d2965c,#8c5426)')}
     ${app(6, '🌅', L(t[6]), 'linear-gradient(#ffd27a,#e0703a)')}${app(3, '🎵', L(t[3]), 'linear-gradient(#c78bff,#6a34c9)')}${app(2, '🏅', L(t[2]), 'linear-gradient(#ffe08a,#b8860b)')}${app('mate', '🤝', S.mate && S.mate.met ? G.mate.name : L(['Compagnon', 'Companion']), 'linear-gradient(#7ddc9a,#2b8a57)')}
-    ${app('zem', '🏍', L(['Zémidjan', 'Moto-taxi']), 'linear-gradient(#ffe45c,#d9a400)')}${app('outfit', '👕', L(['Tailleur', 'Tailor']), 'linear-gradient(#ff9ed0,#c2367f)')}${pulse.on ? app('avis', '⭐', L(['Ton avis', 'Rate us']), 'linear-gradient(#ffd766,#e8871e)') : ''}${app(4, '⚙', L(t[4]), 'linear-gradient(#9aa4b1,#4d5763)')}${app('menu', '⌂', L(['Accueil', 'Title']), 'linear-gradient(#54607a,#232c3f)')}</div>`;
+    ${app('garage', '🚘', 'Garage', 'linear-gradient(#ffcf5c,#c2410c)')}${app('zem', '🏍', L(['Zémidjan', 'Moto-taxi']), 'linear-gradient(#ffe45c,#d9a400)')}${app('outfit', '👕', L(['Tailleur', 'Tailor']), 'linear-gradient(#ff9ed0,#c2367f)')}${pulse.on ? app('avis', '⭐', L(['Ton avis', 'Rate us']), 'linear-gradient(#ffd766,#e8871e)') : ''}${app(4, '⚙', L(t[4]), 'linear-gradient(#9aa4b1,#4d5763)')}${app('menu', '⌂', L(['Accueil', 'Title']), 'linear-gradient(#54607a,#232c3f)')}</div>`;
 }
 function phone(tab = -1) {
   let body = '';
@@ -213,12 +209,12 @@ function phone(tab = -1) {
     body += `<div class="opts"><button id="add-songs" class="big" style="text-align:center">${x('addSongs')}</button></div><input id="song-files" type="file" accept="audio/*" multiple style="display:none"><p style="opacity:.6;font-size:12px">${x('addHint')}</p><p style="opacity:.55;font-size:11px">${esc(CREDITS)}</p>`;
   } else {
     const b = (id, t) => `<button class="big" data-a="${id}" style="text-align:center">${t}</button>`, job = G.eco.job && G.eco.job.kind === 'zem';
-    body += `<div class="opts">${b('zem', '📞 ' + x('callZem') + ' — ' + fmt(PRICE.call))}${S.owned.moto ? b('moto', '🏍 ' + x('callMoto')) : ''}${S.owned.car ? b('car', '🚗 ' + x('callCar')) : ''}${S.owned.moto || S.owned.car ? b('job', '💼 ' + (job ? x('stopJob') : x('zemJob'))) : ''}${G.missions.active ? b('abandon', '✖ ' + x('abandon')) : ''}${b('lang', '🌍 ' + T('lang'))}${pulse.on ? b('share', pulse.label()) : ''}${b('quality', `⚙ ${x('quality')} : ${S.settings.quality}`)}${b('sound', `🔊 ${x('sound')} : ${S.settings.sound ? x('on') : x('off')}`)}${b('menu', '⌂ ' + x('menu'))}</div><p style="opacity:.6;font-size:12px">${ui.touch ? x('helpT') : x('help')}<br>${x('osm')}</p>`;
+    body += `<div class="opts">${b('zem', '📞 ' + x('callZem') + ' — ' + fmt(PRICE.call))}${b('garage', '🚘 ' + L(['Ouvrir mon garage', 'Open my garage']))}${S.owned.moto ? b('moto', '🏍 ' + x('callMoto')) : ''}${S.owned.car ? b('car', '🚗 ' + x('callCar')) : ''}${S.owned.moto || S.owned.car ? b('job', '💼 ' + (job ? x('stopJob') : x('zemJob'))) : ''}${G.missions.active ? b('abandon', '✖ ' + x('abandon')) : ''}${b('lang', '🌍 ' + T('lang'))}${pulse.on ? b('share', pulse.label()) : ''}${b('quality', `⚙ ${x('quality')} : ${S.settings.quality}`)}${b('sound', `🔊 ${x('sound')} : ${S.settings.sound ? x('on') : x('off')}`)}${b('menu', '⌂ ' + x('menu'))}</div><p style="opacity:.6;font-size:12px">${ui.touch ? x('helpT') : x('help')}<br>${x('osm')}</p>`;
   }
   const box = ui.openModal(`<div class="phst"><b>${clockText()}</b><i></i><span>${'●'.repeat(Math.max(1, Math.min(5, Math.round(S.stars || 0))))} 5G 🔋</span></div>${tab < 0 ? '' : `<div class="phhead"><button data-t="-1">‹</button><h2>${esc(L(X.tabs[tab]))}</h2></div>`}<div class="phbody">${body}</div><button id="ph-close" aria-label="${x('resume')}"></button>`, 'phone' + (tab < 0 ? ' home' : ''));
   audio.sfx('tap'); const done = () => ui.closeModal();
   if (tab === 7) G.social.bind(box); if (tab === 8) G.daily.bind(box, done); if (tab === 9) G.build.bind(box, done);
-  box.querySelectorAll('[data-app]').forEach(b => b.onclick = async () => { const a = b.dataset.app; done(); if (/^\d+$/.test(a)) phone(+a); else if (a === 'map') G.map.open(); else if (a === 'photo') G.cinema.openPhoto(); else if (a === 'avis') pulse.review(); else if (a === 'verse') G.daily.readVerse(); else if (a === 'zem') G.eco.callZem(); else if (a === 'outfit') openCharsel(false); else if (a === 'menu') { save(); showMenu(); } else if (a === 'mate') { if (!S.mate.met) ui.toast(L(['Tu n’as pas encore rencontré ton compagnon de route. Ça ne va pas tarder…', 'You have not met your companion yet. It won’t be long…'])); else { G.mate.toggle(); ui.toast(S.mate.on ? L([`🤝 ${G.mate.name} te rejoint.`, `🤝 ${G.mate.name} is joining you.`]) : L([`${G.mate.name} rentre se reposer. Rappelle quand tu veux !`, `${G.mate.name} goes home to rest. Call back any time!`]), true); } } });
+  box.querySelectorAll('[data-app]').forEach(b => b.onclick = async () => { const a = b.dataset.app; done(); if (/^\d+$/.test(a)) phone(+a); else if (a === 'map') G.map.open(); else if (a === 'photo') G.cinema.openPhoto(); else if (a === 'avis') pulse.review(); else if (a === 'verse') G.daily.readVerse(); else if (a === 'zem') G.eco.callZem(); else if (a === 'garage') G.garage.open(); else if (a === 'outfit') openCharsel(false); else if (a === 'menu') { save(); showMenu(); } else if (a === 'mate') { if (!S.mate.met) ui.toast(L(['Tu n’as pas encore rencontré ton compagnon de route. Ça ne va pas tarder…', 'You have not met your companion yet. It won’t be long…'])); else { G.mate.toggle(); ui.toast(S.mate.on ? L([`🤝 ${G.mate.name} te rejoint.`, `🤝 ${G.mate.name} is joining you.`]) : L([`${G.mate.name} rentre se reposer. Rappelle quand tu veux !`, `${G.mate.name} goes home to rest. Call back any time!`]), true); } } });
   const re = t => { ui.closeModal(); phone(t); };
   box.querySelectorAll('[data-t]').forEach(b => b.onclick = () => re(+b.dataset.t));
   box.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { S.mode = b.dataset.mode; save(); re(0); });
@@ -229,7 +225,7 @@ function phone(tab = -1) {
   box.querySelector('#ph-close').onclick = () => ui.closeModal();
   if (tab === 6 && G.jobs) G.jobs.phoneBind(box, () => ui.closeModal());
   box.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { const a = b.dataset.a;
-    if (a === 'moto' || a === 'car') { if (G.player.vehicle) { if (G.eco.ride) return; G.player.exit(); } G.spawnOwn(a === 'moto' ? 'moto' : 'sedan'); ui.closeModal(); }
+    if (a === 'garage') { ui.closeModal(); G.garage.open(); } else if (a === 'moto' || a === 'car') { if (G.player.vehicle) { if (G.eco.ride) return; G.player.exit(); } G.spawnOwn(a === 'moto' ? 'moto' : 'sedan'); ui.closeModal(); }
     else if (a === 'zem') { ui.closeModal(); G.eco.callZem(); }
     else if (a === 'job') { ui.closeModal(); G.eco.toggleZemJob(); }
     else if (a === 'abandon') { G.missions.cancel(); ui.closeModal(); }
@@ -289,7 +285,7 @@ const TALK = ['Parler', 'Talk'], START = ['Commencer', 'Start'];
 function interact() {
   const pl = G.player, pp = pl.pos, inp = G.input, m = G.missions, w = G.world, eco = G.eco; let prompt = null, key = 'E';
   if (inp.take('KeyR')) audio.cycle(1);
-  if (inp.take('KeyH')) audio.horn(pl.vehicle ? pl.vehicle.isMoto : true);
+  if (inp.take('KeyH')) G.garage.horn();
   if (inp.take('KeyJ') && !G.act.active) eco.toggleZemJob();
   // véhicules
   if (eco.ride) { const n = eco.nearby(); prompt = n.prompt; if (inp.take('KeyE')) n.act(); inp.take('KeyF'); ui.setPrompt(prompt, 'E'); return; }
@@ -337,6 +333,7 @@ function frame() {
   pulse.frames++;
   if (G.hold) return; // tournage image par image (bande-annonce)
   const raw = clock.getDelta(), dt = Math.min(0.05, raw);
+  if (G.garage.on) { G.garage.frame(dt); return; }
   if (G.paused) { if (G.input.take('KeyP') || G.input.take('Escape')) resumeGame(); draw(); return; }
   G.time += dt;
   if (!G.world || !G.player || G.switching) return; // l'écran de chargement couvre la scène

@@ -118,7 +118,7 @@ export class Activities {
   // ---------- 🏁 course de moto ----------
   async act_race(A) {
     const G = this.G, w = this.world, pl = G.player; let v;
-    if (S.owned.moto) { v = G.spawnOwn('moto'); v.fuel = Math.max(v.fuel, v.tank * 0.5); } else { const s = w.roadside(A.spot.x, A.spot.z, 6); v = this.lend('moto', 0x2f7fd6, s.x, s.z, s.h); }
+    if (S.owned.moto && G.garage.ensure().two !== 'trike') { v = G.spawnOwn('moto'); v.fuel = Math.max(v.fuel, v.tank * 0.5); } else { const s = w.roadside(A.spot.x, A.spot.z, 6); v = this.lend('moto', 0x2f7fd6, s.x, s.z, s.h); }
     if (pl.vehicle) pl.exit(); pl.enter(v);
     const a0 = w.nearestMain(v.pos.x, v.pos.z), cand = w.nodesNear(v.pos.x, v.pos.z, 1100).filter(i => w.comp[i] === w.mainComp && D(w.nodes[i], v.pos) > 650);
     let path = null; for (let k = 0; k < 8 && !path; k++) { const b = cand[Math.random() * cand.length | 0]; path = b !== undefined ? w.findPath(a0, b) : null; }
@@ -144,9 +144,7 @@ export class Activities {
   // ---------- 🚑 ambulancier ----------
   async act_ambulance(A) {
     const G = this.G, w = this.world, pl = G.player, hp = w.poi('hospital'), s = w.roadside(A.spot.x, A.spot.z, 7);
-    const v = this.lend('minibus', 0xf4f4f2, s.x, s.z, s.h, { darkBumper: false }), red = new THREE.MeshStandardMaterial({ color: 0xc62828, emissive: 0x550000 });
-    for (const sx of [-0.875, 0.875]) for (const [h, d] of [[0.62, 0.2], [0.2, 0.62]]) { const c = new THREE.Mesh(new THREE.BoxGeometry(0.02, h, d), red); c.position.set(sx, 1.45, -0.6); v.mesh.add(c); }
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.12, 0.25), new THREE.MeshStandardMaterial({ color: 0x1f5fa8, emissive: 0x1f5fa8, emissiveIntensity: 0.6 })); bar.position.set(0, 2.02, 1.4); v.mesh.add(bar);
+    const v = this.lend('ambulance', 0xf4f4f2, s.x, s.z, s.h, {});
     if (pl.vehicle) pl.exit(); pl.enter(v); let saved = 0, t0 = 0;
     for (let n = 0; n < 3; n++) {
       const a = Math.random() * 6.283, p = w.roadPoint(hp.x + Math.cos(a) * 320, hp.z + Math.sin(a) * 320, 90), who = ['ouvrier', 'kodjo', 'ama', 'esi', 'edem'][Math.random() * 5 | 0];

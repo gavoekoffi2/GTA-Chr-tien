@@ -52,6 +52,8 @@ export class Passants {
     }
   }
   put(p) { const f = p.f; f.x = p.x; f.z = p.z; f.y = p.y += (this.w.groundY(p.x, p.z) - p.y) * 0.2; }
+  // on reprend l'air du klaxon : quelques personnes proches dansent, tapent des mains ou saluent
+  cheer(c, r) { let n = 0; for (const p of this.P) if (!p.f.hide && !p.mates && n < 9 && Math.hypot(p.x - c.x, p.z - c.z) < r) { p.w8 = 3.5 + rnd() * 3; p.f.clip = ['dance', 'clap', 'wave', 'cheer'][n++ % 4]; p.f.sp = 1; p.f.h = Math.atan2(c.x - p.x, c.z - p.z); } return n; }
   drop(i) { const p = this.P[i]; if (p.mates) this.split(p); foule.remove(p.f); this.P.splice(i, 1); }
   // personnes proches (pour que les véhicules freinent) ; s'écartent devant le joueur à pied
   obstacles(c, r, out) { for (const p of this.P) if (!p.f.hide && Math.abs(p.x - c.x) + Math.abs(p.z - c.z) < r) out.push({ x: p.x, z: p.z, r: 0.35, p }); return out; }

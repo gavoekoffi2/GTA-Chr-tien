@@ -174,7 +174,7 @@ export const SHOP = [
 ];
 const CAT = [['Pour tes véhicules', 'For your vehicles'], ['Pour toi', 'For you'], ['Investir (revenus chaque matin)', 'Invest (income every morning)'], ['Bénir les autres', 'Bless others']];
 export function upgradeVehicle(v) {
-  if (!v || v.lent || v.upg) return v; v.upg = true; const up = S.up || {};
+  if (v && v.rec) return window.G.garage.tune(v); if (!v || v.lent || v.upg) return v; v.upg = true; const up = S.up || {};
   if (up.engine) { v.maxSpeed *= 1.15; v.up = Object.assign(v.up || {}, { engine: 1.18 }); } if (up.tank) { v.tank *= 1.6; } return v;
 }
 
@@ -216,7 +216,8 @@ export class Jobs {
   hour() { const t = this.G.tod; return t < 0.15 ? 'night' : t < 0.42 ? 'morning' : t < 0.74 ? 'day' : t < 0.9 ? 'evening' : 'night'; }
   fasting() { return S.work.fast === S.work.day && !S.work.sp.done.fast; }
   fareMul() { return 1 + (S.up.phone ? 0.15 : 0); }
-  tipMul() { return 1 + (S.up.helmet ? 0.05 : 0) + (S.up.speaker ? 0.25 : 0); }
+  tipMul() { const v = this.G.player.vehicle; return 1 + (S.up.helmet ? 0.05 : 0) + (S.up.speaker ? 0.25 : 0) + (v && v.rec && v.dirt.value < 0.25 ? 0.2 : 0) + (this.G.route ? this.G.route.bonus() : 0); }
+  nearOwn(p, d = 45) { return this.G.vehicles.find(v => v.rec && !v.rider && Math.hypot(v.pos.x - p.x, v.pos.z - p.z) < d); }
 
   // ---------- nouveau jour ----------
   newDay() {
@@ -281,7 +282,7 @@ export class Jobs {
     this.endShift(true); save();
     if (k === 'zem' && honest && C.days >= 2 && !W.zem.recommended) { W.zem.recommended = true; await ui.say(who, L(TT.recommend)); }
     if (honest && C.streak >= 3 && C.streak % 3 === 0) {
-      if (k === 'zem' && !S.owned.moto) { const p = 7000; const c = await ui.choose(who, tx(TT.sell, { d: C.streak, p: fmt(p) }), [L(TT.buy), L(TT.later)]); if (c === 0 && G.eco.pay(p)) { S.owned.moto = true; G.spawnOwn('moto'); await ui.say(who, L(TT.sold)); audio.sfx('win'); } }
+      if (k === 'zem' && !S.owned.moto) { const p = 7000; const c = await ui.choose(who, tx(TT.sell, { d: C.streak, p: fmt(p) }), [L(TT.buy), L(TT.later)]); if (c === 0 && G.eco.pay(p)) { G.garage.give('moto'); G.spawnOwn('moto'); await ui.say(who, L(TT.sold)); audio.sfx('win'); } }
       else { const bo = k === 'zem' ? 3000 : 6000; G.eco.earn(bo); ui.toast(tx(TT.bonus, { p: fmt(bo) }), true, 5000); }
     }
     save();
@@ -322,6 +323,7 @@ export class Jobs {
   churchPrompt() {
     if (this.G.player.vehicle || this.G.missions.active) return null; const h = this.hour();
     if ((h === 'evening' || h === 'night') && !this.done('serve')) return L(['⛪ Assister au culte du soir', '⛪ Attend the evening service']);
+    if (S.work.road !== S.work.day && this.nearOwn(this.world.pois.church)) return L(['🙏 Prier avec le pasteur pour la route', '🙏 Pray with the pastor for the road']);
     if (!this.done('tract') && this.tracts <= 0) return L(['📜 Prendre des tracts pour évangéliser', '📜 Take tracts to share the Gospel']);
     return null;
   }
@@ -332,6 +334,10 @@ export class Jobs {
       await ui.pray(L([['« Que tout ce qui respire loue l’Éternel ! »', 'Les chants montent, les mains se lèvent.', 'Le pasteur prêche sur la fidélité dans les petites choses.', 'Tu repars le cœur léger et fortifié.'], ['“Let every thing that hath breath praise the LORD!”', 'The songs rise, hands are lifted.', 'The pastor preaches on faithfulness in little things.', 'You leave with a light and strengthened heart.']]), L(['Culte du soir', 'Evening service']));
       if (S.up.guitar) { this.reward({ faith: 3 }); ui.toast(L(['🎸 Tu as accompagné la louange à la guitare !', '🎸 You played guitar for the worship!']), true); }
       this.mark('serve'); return;
+    }
+    if (S.work.road !== S.work.day && this.nearOwn(this.world.pois.church)) {
+      S.work.road = S.work.day; await ui.pray(L([['Seigneur, merci pour ce véhicule et pour le travail de mes mains.', 'Garde ceux que je transporte, et ceux que je croise.', 'Donne-moi des yeux attentifs, de la patience et un cœur doux au volant.', '« L’Éternel gardera ton départ et ton arrivée, dès maintenant et à jamais. » — Psaume 121:8'], ['Lord, thank you for this vehicle and for the work of my hands.', 'Keep those I carry, and those I meet on the way.', 'Give me watchful eyes, patience and a gentle heart at the wheel.', '“The LORD shall preserve thy going out and thy coming in from this time forth, and even for evermore.” — Psalm 121:8']]), L(['Prière pour la route', 'Prayer for the road']));
+      this.reward({ faith: 4, wisdom: 2 }); ui.toast(L(['Le pasteur sourit : « Ce n’est pas la tôle qu’on bénit, c’est le conducteur qu’on confie à Dieu. »', 'The pastor smiles: “We do not bless the metal, we entrust the driver to God.”']), true, 6500); save(); return;
     }
     this.tracts = 3; S.work.tractGiven = 0; ui.toast(L(['📜 3 tracts en poche. Salue des passants (E) pour leur parler de Jésus.', '📜 3 tracts in your pocket. Greet passers-by (E) to tell them about Jesus.']), true, 5500);
   }
@@ -416,7 +422,7 @@ export class Jobs {
     const G = this.G; audio.sfx('win');
     if (it.gift) { S.given = (S.given || 0) + it.p; this.reward(it.gift); ui.toast(`${it.icon} ${L(['Merci ! Ce don va changer une vie.', 'Thank you! This gift will change a life.'])}`, true, 5000); save(); return; }
     S.up[it.id] = true; if (it.id === 'helmet') S.owned.helmet = true;
-    if (it.id === 'engine' || it.id === 'tank') for (const v of G.vehicles) { if (v.lent) continue; v.upg = false; if (it.id === 'engine') { v.maxSpeed *= 1.15; } else { v.tank *= 1.6; } }
+    if (it.id === 'engine' || it.id === 'tank') for (const v of G.vehicles) if (v.rec) G.garage.tune(v);
     ui.toast(`${it.icon} ${L(it.name)} — ${L(it.day ? ['Investissement réalisé ! Revenus chaque matin.', 'Investment made! Income every morning.'] : ['Acheté ! Prends-en soin.', 'Bought! Take good care of it.'])}`, true, 5000); save();
   }
 

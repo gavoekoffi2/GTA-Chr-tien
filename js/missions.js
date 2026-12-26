@@ -117,7 +117,7 @@ export class Missions {
     await ui.missionComplete(L(def.title), L(def.lesson), VERSES[def.verse], r);
     if (def.mode === 'walk' && WALK_MISSIONS.filter(x => x.grade === def.grade).every(x => S.done[x.id]) && S.grade < def.grade) {
       S.grade = def.grade; const un = Object.values(CITIES).filter(c => c.grade === def.grade && def.grade > 0).map(c => L(c.name));
-      if (def.grade === 1 && !S.owned.moto) un.push(t('moto'));
+      if (def.grade === 1 && !this.G.garage.has('moto')) un.push(t('moto'));
       this.G.reward({ money: 2500 }, true); this.G.sfx('grade'); await ui.gradeUp(GRADES[def.grade], un); this.G.onGrade();
     }
     save(); this.G.refreshHud();

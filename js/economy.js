@@ -116,15 +116,10 @@ export class Economy {
   myVehicle() { const G = this.G, pl = G.player; if (pl.vehicle && pl.vehicle.owned) return pl.vehicle; let best = null, bd = 8; for (const v of G.vehicles) { const d = D(v.pos, pl.pos); if (d < bd) { bd = d; best = v; } } return best; }
   fuelPrompt() { const v = this.myVehicle(); if (!v) return null; const need = v.tank - v.fuel; if (need < 0.15) return null; const cost = r25(need * PRICE.litre); if (S.money >= cost) return t('fuel', { p: fmt(cost) }); const l = Math.floor(S.money / PRICE.litre * 10) / 10; return l >= 0.2 ? t('fuelPart', { l, p: fmt(Math.round(l * PRICE.litre)) }) : t('fuel', { p: fmt(cost) }); }
   refuel() { const v = this.myVehicle(); if (!v) return; const need = v.tank - v.fuel, cost = r25(need * PRICE.litre); if (S.money >= cost) { S.money -= cost; v.fuel = v.tank; ui.toast(t('fueled', { p: fmt(cost) }), true); } else { const l = Math.floor(S.money / PRICE.litre * 10) / 10; if (l < 0.2) { this.pay(cost); return; } const c = Math.round(l * PRICE.litre); S.money -= c; v.fuel += l; ui.toast(t('fueled', { p: fmt(c) }), true); } audio.sfx('pay'); this.warn = {}; this.sync(); this.G.refreshHud(); save(); }
-  sync() { for (const v of this.G.vehicles) if (!v.lent) S.fuel[v.isMoto ? 'moto' : 'car'] = Math.round(v.fuel * 100) / 100; }
+  sync() { for (const v of this.G.vehicles) if (v.rec) this.G.garage.sync(v); }
 
   // ---------- achats ----------
-  dealerMenu() {
-    const G = this.G, row = (id, label, price, own) => `<button data-b="${id}" ${own ? 'disabled style="opacity:.5"' : ''}><b>${label}</b><br><small>${own ? t('owned') : fmt(price)}</small></button>`;
-    const box = ui.openModal(`<h2>🏍 ${t('dealerT')}</h2><p style="opacity:.8">${fmt(S.money)}</p><div class="opts">${row('moto', t('buyMoto'), PRICE.moto, S.owned.moto)}${row('car', t('buyCar'), PRICE.car, S.owned.car)}${row('helmet', t('buyHelmet'), PRICE.helmet, S.owned.helmet)}</div><div class="opts" style="align-items:center"><button class="big" id="dl-x" style="min-width:200px;text-align:center">${t('close')}</button></div>`);
-    box.querySelector('#dl-x').onclick = () => ui.closeModal();
-    box.querySelectorAll('[data-b]').forEach(b => b.onclick = () => { const k = b.dataset.b; if (!this.pay(PRICE[k])) return; S.owned[k] = true; ui.closeModal(); ui.toast(t('bought'), true); audio.sfx('win'); if (k === 'moto') G.spawnOwn('moto'); else if (k === 'car') G.spawnOwn('sedan'); else G.reward({ wisdom: 3 }, true); save(); });
-  }
+  dealerMenu() { this.G.garage.open({ dealer: true }); }
   offering() {
     const tenth = r25(S.money / 10), amounts = [...new Set([tenth, 500, 1000, 2500])].filter(a => a >= 100 && a <= S.money);
     const box = ui.openModal(`<h2>🙏 ${t('offerT')}</h2><div class="scripture">${esc(t('offerD'))}</div><p style="opacity:.8">${fmt(S.money)}</p><div class="opts">${amounts.map(a => `<button data-a="${a}"><b>${fmt(a)}</b>${a === tenth ? ' — ' + t('tithe') : ''}</button>`).join('')}</div><div class="opts" style="align-items:center"><button class="big" id="of-x" style="min-width:200px;text-align:center">${t('close')}</button></div>`);
