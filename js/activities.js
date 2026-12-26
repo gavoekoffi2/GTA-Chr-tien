@@ -346,7 +346,7 @@ export class Activities {
     const G = this.G;
     const ws = this.waiters.slice(); for (const w of ws) { let r; try { r = w.fn(dt); } catch (e) { r = false; console.error(e); } if (r) { const i = this.waiters.indexOf(w); if (i >= 0) this.waiters.splice(i, 1); w.res(r); } }
     const bob = Math.sin(performance.now() / 300) * 0.15; for (const s of this.spots) { s.mk.userData.dia.rotation.y += dt * 2; s.ic.position.y = 5.4 + bob; if (s.mk.visible) scaleIcon(s.ic, G.player.cam); }
-    if (!this.active && !this.event && !G.missions.active && !G.eco.ride && !(G.eco.job && G.eco.job.kind === 'zem')) { this.nextEvent -= dt; if (this.nextEvent <= 0) { this.nextEvent = 9999; this.spawnEvent(); } }
+    if (!this.active && !this.event && !G.missions.active && !G.eco.ride && !(G.eco.job && G.eco.job.kind === 'zem') && !(G.player.vehicle && G.player.vehicle.mer)) { this.nextEvent -= dt; if (this.nextEvent <= 0) { this.nextEvent = 9999; this.spawnEvent(); } }
     this.updateEvent(dt);
   }
 }

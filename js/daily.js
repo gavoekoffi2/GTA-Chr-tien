@@ -45,7 +45,7 @@ export class Daily {
   // un trophée attend son tour : jamais par-dessus un film, un dialogue ou une autre bannière
   vitrine(dt) {
     const V = this.vu, T = performance.now(); if (V && (ui.busy || T > V.fin)) { this.vu = null; if (ui.busy && V.fin - T > 900) { this.file.unshift(V.t); this.G.banner.cache(); } } // une fenêtre s'ouvre : le trophée attend son tour
-    if (!this.file || !this.file.length) return; if (ui.busy || this.G.cinema.shot || performance.now() < (this.G.banner.fin || 0)) { this.tf = Math.max(this.tf, 1.6); return; } if ((this.tf -= dt) > 0) return; const t = this.file.shift(); this.G.banner(`${t[0]} ${L(t[1])}`, L(['Trophée débloqué', 'Trophy unlocked']), true, 3800); this.vu = { t, fin: performance.now() + 3800 }; audio.sfx('win');
+    if (!this.file || !this.file.length) return; if (ui.busy || this.G.cinema.shot || (this.G.mer && this.G.mer.peche_) || performance.now() < (this.G.banner.fin || 0)) { this.tf = Math.max(this.tf, 1.6); return; } if ((this.tf -= dt) > 0) return; const t = this.file.shift(); this.G.banner(`${t[0]} ${L(t[1])}`, L(['Trophée débloqué', 'Trophy unlocked']), true, 3800); this.vu = { t, fin: performance.now() + 3800 }; audio.sfx('win');
   }
   checkAlbum() { const a = Object.keys(S.album || {}); if (a.filter(k => k.startsWith('lome:')).length >= 7) this.trophy('album'); if (a.filter(k => k.startsWith('a:')).length >= 5) this.trophy('animals'); }
   async readVerse() { const k = this.verse(), D = S.daily; if (!S.verses.includes(k)) S.verses.push(k); await ui.read(VERSES[k], L(['Le verset du jour :', 'Verse of the day:'])); if (!D.read) { D.read = true; this.track('verse', 1); this.G.reward({ wisdom: 2 }); } save(); }

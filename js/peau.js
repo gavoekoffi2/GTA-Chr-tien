@@ -48,7 +48,7 @@ export function peau(mat, genre) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nfloat zPe=0.,zFi=0.,zHu=0.,zHa=0.;${T ? ' varying vec4 vV;' : ''}`)
       .replace('#include <lights_physical_pars_fragment>', RE)
       .replace('#include <map_fragment>', '#include <map_fragment>\n' + (T ? /* glsl */`{ vec3 zc=diffuseColor.rgb;
-      if(vV.w>.75){ zPe=smoothstep(.02,.075,zc.r)*step(zc.b*1.25,zc.r); zFi=vV.x*zPe; zHa=1.-smoothstep(.035,.085,max(zc.r,max(zc.g,zc.b))); }
+      if(vV.w>.75){ zPe=smoothstep(.02,.075,zc.r)*step(zc.b*1.25,zc.r); zFi=vV.x*zPe; zHa=max(1.-smoothstep(.035,.085,max(zc.r,max(zc.g,zc.b))),.8*step(zc.r,zc.b*1.25)); }
       else if(vV.w>.25) diffuseColor.rgb=zc*mix(vec3(1.15,.62,.54),vec3(.07,.03,.03),smoothstep(0.,.8,vV.x));
       else { float zr=length(vV.xy), up=-vV.y, zi=1.-smoothstep(.96,1.12,zr); zHu=1.; vec3 zb=mix(zc,vec3(dot(zc,vec3(.33))),.25)*vec3(.66,.6,.57); vec3 zs=zc*vec3(.5,.4,.36); zs=min(zs,vec3(.1,.07,.055)); zs*=mix(.35,1.,smoothstep(.3,.42,zr))*mix(1.,.45,smoothstep(.78,1.,zr));
         diffuseColor.rgb=mix(zb,zs,zi)*(1.-.82*smoothstep(.3,1.12,up))*(1.-.4*smoothstep(.55,1.3,-up))*(1.-.55*smoothstep(1.15,2.3,abs(vV.x))); } }` : ''))
