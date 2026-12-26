@@ -1,6 +1,7 @@
 // Relief et objets de proximité, diffusés autour du joueur : volets, climatiseurs, balcons, auvents, herbes, cailloux, feuilles mortes, taches de la chaussée.
 import * as THREE from 'three';
 import { foliage, vtex, ptex, aged } from './surface.js';
+import { plante, mats } from './plantes.js';
 
 const CS = 32, V = THREE.Vector3;
 const tr = (g, x, y, z, rx = 0, ry = 0, rz = 0) => { g.rotateX(rx); g.rotateZ(rz); g.rotateY(ry); g.translate(x, y, z); return g; };
@@ -50,15 +51,24 @@ function kinds() {
   return KINDS;
 }
 
+// plantes : version fine tout près, version allégée plus loin (of = même liste de positions)
+function flore(q) {
+  const m = mats(), h = q === 'high', low = q === 'low', R = low ? 13 : h ? 34 : 22, H = {}, pr = (n, g0, g1, mat, o, r, n0, r1, s) => { if (r > 0) H[n] = { g: plante(g0), m: mat, o, n: n0, r, s }; H[n + 'F'] = { of: n, g: plante(g1), m: mat, o, n: n0 * (low ? 1.4 : 2), r0: r > 0 ? r : 0, r: r1, s: s && !low }; };
+  pr('hA', 'herbe00', 'herbe01', m.herbe, null, R, h ? 1500 : low ? 420 : 900, low ? 30 : 74); pr('hB', 'herbe10', 'herbe11', m.herbe, null, R, h ? 1100 : low ? 260 : 600, low ? 40 : 96); pr('hC', 'herbe20', 'herbe21', m.herbe, null, R, h ? 500 : low ? 120 : 300, low ? 50 : 120);
+  pr('buA', 'buis00', 'buis01', m.buA, m.buAO, low ? 26 : 44, 260, low ? 110 : 190, true); pr('buB', 'buis10', 'buis11', m.buB, m.buBO, low ? 26 : 44, 200, low ? 110 : 190, true); pr('fleur', 'buis00', 'buis01', m.fleur, m.fleurO, low ? 22 : 50, 120, low ? 120 : 220, true);
+  pr('ban', 'ban00', 'ban01', m.vert, m.vertO, low ? 24 : 50, 60, low ? 130 : 230, true); pr('pap', 'pap00', 'pap01', m.vert, m.vertO, low ? 24 : 50, 60, low ? 130 : 230, true); pr('mais', 'mais0', 'mais1', m.vert, m.vertO, low ? 12 : 36, 420, low ? 80 : 150, h);
+  return H;
+}
+
 const col = new THREE.Color(), d = new THREE.Object3D();
 export class Detail {
   constructor(w) {
-    this.w = w; this.cells = new Map(); this.bcell = new Map(); this.last = [1e9, 1e9]; this.k = w.q === 'high' ? 1 : 0.5; this.im = {}; const K = kinds();
-    for (const k in K) { const n = Math.round(K[k].n * this.k), im = new THREE.InstancedMesh(K[k].g, K[k].m, n); im.count = 0; im.castShadow = !!K[k].s; im.receiveShadow = true; im.frustumCulled = false; im.setColorAt(0, col.setHex(0xffffff)); im.userData.keep = true; w.group.add(im); this.im[k] = im; }
+    this.w = w; this.low = w.q === 'low'; this.cells = new Map(); this.bcell = new Map(); this.last = [1e9, 1e9]; this.k = w.q === 'high' ? 1 : 0.5; this.im = {}; const K = this.K = {}, A = kinds(); for (const k in A) if (!(w.afr && /^g[A-D]$/.test(k)) && (!this.low || k === 'stone')) K[k] = { ...A[k], n: A[k].n * this.k }; if (w.afr) Object.assign(K, flore(w.q)); this.R = this.low ? 130 : w.afr ? 230 : 130;
+    for (const k in K) { const n = Math.round(K[k].n), im = new THREE.InstancedMesh(K[k].g, K[k].m, n); if (K[k].o) im.customDepthMaterial = K[k].o; im.count = 0; im.castShadow = !!K[k].s; im.receiveShadow = true; im.frustumCulled = false; im.setColorAt(0, col.setHex(0xffffff)); im.userData.keep = true; w.group.add(im); this.im[k] = im; }
     w.walls.forEach(b => { const k = Math.floor(b.x / CS) + ',' + Math.floor(b.z / CS); let l = this.bcell.get(k); if (!l) this.bcell.set(k, l = []); l.push(b); });
   }
   cell(i, j) {
-    const k = i + ',' + j; let c = this.cells.get(k); if (c) return c; const out = {}; this.cur = out; const l = this.bcell.get(k); if (l) for (const b of l) this.wall(b); this.floor(i, j); c = {};
+    const k = i + ',' + j; let c = this.cells.get(k); if (c) return c; const out = {}; this.cur = out; const l = this.low ? null : this.bcell.get(k); if (l) for (const b of l) this.wall(b); if (this.w.afr) this.sol(i, j); else this.floor(i, j); c = {};
     for (const n in out) { const a = out[n], m = new Float32Array(a.length * 16), cc = new Float32Array(a.length * 3); a.forEach((o, q) => { m.set(o.m, q * 16); cc.set(o.c, q * 3); }); c[n] = { m, c: cc, n: a.length }; }
     this.cells.set(k, c); return c;
   }
@@ -101,10 +111,23 @@ export class Detail {
       if (afr && !beach && k % 11 === 0 && q2 < 0.7) this.put('bag', x, 0.03, z + 0.3, a, 0.14 + q * 0.1, 0.12, 0.1 + q * 0.08, [0xdfe8ee, 0x20242a, 0xcfdfe6, 0xe9e6da, 0x2f6fae][q * 5 | 0]);
     }
   }
+  // terre africaine : la carte du sol dit où l'herbe pousse, où les pierres affleurent, où les feuilles tombent
+  sol(i, j) {
+    const w = this.w, T = w.ter, B = w.bounds, r = mulberry(i * 7919 + j * 104729 + 17), hi = w.q === 'high', V = T.cl[2], N = this.low ? 130 : hi ? 640 : 330, X = i * CS, Z = j * CS;
+    for (const f of w.flora.get(i + ',' + j) || []) { const [k, x, z, s, ry, c = 0.5, y = 0] = f; if (k === 'fleur') this.put(k, x, y, z, ry, s * 1.25, s * 0.8, s * 0.55, 0xffffff); else { const l = 0.72 + c * 0.42; this.put(k, x, 0, z, ry, s, s * (0.85 + c * 0.3), s, col.setRGB(l, l, l * 0.95).getHex()); } }
+    for (let k = 0; k < N; k++) {
+      const x = X + r() * CS, z = Z + r() * CS, q = r(), q2 = r(), a = r() * 6.283; if (x < B.x0 || x > B.x1 || z < B.z0 || z > B.z1 || (w.shore && z > w.shoreZ(x) - 64)) continue; const p = T.at(x, z, 3), g = T.at(x, z, 0), so = T.at(x, z, 2);
+      if (p < 0.3 && q < g * 1.15 + 0.02) { const sec = Math.min(1, Math.max(0, 1.15 - V * 0.75 - g * 0.5 + (q2 - 0.5) * 0.7)), kd = g > 0.62 && q2 < 0.16 ? 'hC' : g > 0.4 && q2 < 0.5 ? 'hB' : 'hA', s = 0.75 + r() * 0.75; col.setRGB(0.105 + sec * 0.27, 0.17 + sec * 0.115, 0.035 + sec * 0.085); this.put(kd, x, -0.02, z, a, s * 1.25, s * (0.7 + q2 * 0.5), s * 1.25, col.getHex()); }
+      else if (k % 7 === 0 && !this.low) { const e = w.onRoad(x, z); if (e) { if (e.cls <= 3 && e.paved && k % 5 === 0) { const t = q < 0.36 ? 'd0' : q < 0.72 ? 'd1' : q < 0.92 ? 'd2' : 'd3', s = t === 'd3' ? 0.75 : t === 'd2' ? 0.9 + q2 * 0.8 : 1 + q2 * 1.8; this.put(t, x, 0.056, z, a, s, 1, s, 0xffffff); } continue; } }
+      if (p < 0.45 && k % (this.low ? 5 : 6) === 0 && !w.inside(x, z)) { const m = 1 + (q2 * 4 | 0); for (let t = 0; t < m; t++) { const s = 0.03 + Math.pow(r(), 3) * 0.2; this.put('stone', x + (r() - 0.5) * 1.6, s * 0.1, z + (r() - 0.5) * 1.6, r() * 6.28, s * 1.4, s, s, [0xb07a58, 0x8f6a52, 0xa8947c, 0x7d6656][r() * 4 | 0]); } }
+      if (!this.low && p < 0.4 && (so < 0.5 ? k % 3 === 0 : k % 17 === 0)) this.put('leaf', x + 0.4, 0.015, z, a, 0.13, 0.07, 0.055, [0x8a5a28, 0xa8803a, 0x6b4a24, 0x7f7a3a][q2 * 4 | 0]);
+      if (!this.low && p > 0.02 && p < 0.4 && k % 61 === 0) this.put('bag', x, 0.03, z + 0.3, a, 0.14 + q * 0.1, 0.12, 0.1 + q * 0.08, [0xdfe8ee, 0x20242a, 0xcfdfe6, 0xe9e6da, 0x2f6fae][q2 * 5 | 0]);
+    }
+  }
   update(x, z, force) {
-    if (!force && Math.hypot(x - this.last[0], z - this.last[1]) < 7) return; this.last = [x, z]; const K = KINDS, n = {}; for (const k in this.im) n[k] = 0; const R = 130, ci = Math.floor(x / CS), cj = Math.floor(z / CS), g = Math.ceil(R / CS), list = [];
+    if (!force && Math.hypot(x - this.last[0], z - this.last[1]) < 7) return; this.last = [x, z]; const K = this.K, n = {}; for (const k in this.im) n[k] = 0; const R = this.R, ci = Math.floor(x / CS), cj = Math.floor(z / CS), g = Math.ceil(R / CS), list = [];
     for (let i = -g; i <= g; i++) for (let j = -g; j <= g; j++) { const dd = Math.hypot(Math.max(0, Math.abs((ci + i + 0.5) * CS - x) - CS / 2), Math.max(0, Math.abs((cj + j + 0.5) * CS - z) - CS / 2)); if (dd < R) list.push([dd, ci + i, cj + j]); } list.sort((a, b) => a[0] - b[0]);
-    let made = 0; for (const [dd, i, j] of list) { if (!this.cells.has(i + ',' + j)) { if (made >= 5 && dd > 40 && !force) { this.last[0] = 1e9; continue; } made++; } const c = this.cell(i, j); for (const k in c) { if (dd > K[k].r) continue; const im = this.im[k], cap = im.instanceMatrix.count, q = Math.min(c[k].n, cap - n[k]); if (q <= 0) continue; im.instanceMatrix.array.set(q === c[k].n ? c[k].m : c[k].m.subarray(0, q * 16), n[k] * 16); im.instanceColor.array.set(q === c[k].n ? c[k].c : c[k].c.subarray(0, q * 3), n[k] * 3); n[k] += q; } }
+    let made = 0; for (const [dd, i, j] of list) { if (!this.cells.has(i + ',' + j)) { if (made >= 5 && dd > 40 && !force) { this.last[0] = 1e9; continue; } made++; } const c = this.cell(i, j); for (const k in K) { const o = K[k], s = c[o.of || k]; if (!s || dd > o.r || dd < (o.r0 || 0)) continue; const im = this.im[k], cap = im.instanceMatrix.count, q = Math.min(s.n, cap - n[k]); if (q <= 0) continue; im.instanceMatrix.array.set(q === s.n ? s.m : s.m.subarray(0, q * 16), n[k] * 16); im.instanceColor.array.set(q === s.n ? s.c : s.c.subarray(0, q * 3), n[k] * 3); n[k] += q; } }
     if (this.cells.size > 420) { const it = this.cells.keys(); for (let q = 0; q < 120; q++) this.cells.delete(it.next().value); }
     for (const k in this.im) { const im = this.im[k]; im.count = n[k]; im.visible = n[k] > 0; im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; }
   }

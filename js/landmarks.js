@@ -1,6 +1,7 @@
 // Monuments réels modélisés dans Blender (d'après photos), placés aux coordonnées OpenStreetMap / Wikidata.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { ptex, aged } from './surface.js';
 
 const loader = new GLTFLoader();
 // rot : orientation de la façade avant (+Z du modèle) ; collide : rectangles locaux [x0, z0, x1, z1] (m)
@@ -40,6 +41,7 @@ function prepare(root) {
     if (/bronze|flamme/.test(n)) { m.metalness = 0.85; m.roughness = 0.35; }
     else if (/verre/.test(n)) { m.metalness = 0.45; m.roughness = 0.12; m.color.set(0xaab6c2); }
     else if (/pdc_/.test(m.name || '')) { if (/facade|rez/.test(m.name)) { m.metalness = 0.3; m.roughness = 0.15; } }
+    else if (/cath_toit/.test(n)) { const t = k => { const q = ptex('tin_' + k, k === 'd').clone(); q.repeat.set(2, 2); q.needsUpdate = true; return q; }; m.map = t('d'); m.normalMap = t('n'); m.color.set(0x5c8f66).multiplyScalar(3.1); m.roughness = 0.75; m.metalness = 0.3; aged(m, 1); } // tôle verte patinée
     else if (/acier|dome|marbre|socle_mat|toit/.test(m.name || '')) { /* matières de l'hôtel : garder les valeurs */ }
     else if (m.roughness !== undefined) m.roughness = Math.max(m.roughness, 0.85);
   });

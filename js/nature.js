@@ -1,6 +1,7 @@
 // Arbres et cocotiers : troncs ramifiés, feuillage photo, vent ; version détaillée de près, allégée de loin.
 import * as THREE from 'three';
 import { foliage, foliageDepth, ptex, vtex, U } from './surface.js';
+import { plante, feuille, ombreFeuille, COCO } from './plantes.js';
 
 const rnd = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 class Geo {
@@ -40,22 +41,6 @@ function tree(seed, o, lite) {
   }
   return { wood: W.build(), leaf: F.build() };
 }
-function palm(seed, lite) {
-  const r = rnd(seed), V = THREE.Vector3, W = new Geo(), F = new Geo(), pts = [], lean = 0.9 + r() * 0.8; for (let i = 0; i <= (lite ? 4 : 10); i++) { const t = i / (lite ? 4 : 10); pts.push(new V(lean * t * t, t * 8, Math.sin(t * 2.4) * 0.18)); }
-  W.tube([new V(0, -0.1, 0), new V(0, 0.12, 0), ...pts.slice(1)], 0.27, 0.125, lite ? 5 : 9, 1.6); const top = pts[pts.length - 1], N = lite ? 10 : 21, S = lite ? 3 : 7;
-  for (let k = 0; k < N; k++) {
-    const a = k * 2.399, el = 1.12 - k / N * 1.55 + (r() - 0.5) * 0.16, L = 3.5 + r() * 1.0, w = 0.82, dir = new V(Math.cos(a), 0, Math.sin(a)), side = new V(-dir.z, 0, dir.x), k0 = F.p.length / 3, sh = 0.62 + 0.42 * Math.max(0, (el + 0.45) / 1.6);
-    let p = top.clone().add(new V(0, 0.05, 0)), ang = el; const curl = 1.35 + r() * 0.6;
-    for (let i = 0; i <= S; i++) { const t = i / S; const f = new V().copy(dir).multiplyScalar(Math.cos(ang)).add(new V(0, Math.sin(ang), 0)), up = new V().copy(dir).multiplyScalar(-Math.sin(ang)).add(new V(0, Math.cos(ang), 0));
-      // section en V : deux ailes de folioles qui retombent
-      for (const s of [-1, 0, 1]) { const v = p.clone().addScaledVector(side, s * w).addScaledVector(up, s ? -0.34 * w - t * 0.18 : 0); F.p.push(v.x, v.y, v.z); const n = up.clone().addScaledVector(side, s * 0.45).normalize(); F.n.push(n.x, Math.abs(n.y) * 0.8 + 0.2, n.z); F.u.push((s + 1) / 2, t); F.c.push(sh, sh, sh); }
-      p = p.clone().addScaledVector(f, L / S); ang -= curl / S; }
-    for (let i = 0; i < S; i++) for (const s of [0, 1]) { const a0 = k0 + i * 3 + s; F.i.push(a0, a0 + 1, a0 + 3, a0 + 1, a0 + 4, a0 + 3); }
-  }
-  if (!lite) for (let k = 0; k < 7; k++) { const a = k * 0.9, g = new THREE.IcosahedronGeometry(0.13, 1), k0 = W.p.length / 3, pa = g.attributes.position; for (let i = 0; i < pa.count; i++) { W.p.push(pa.getX(i) + top.x + Math.cos(a) * 0.24, pa.getY(i) + top.y - 0.16 - (k % 2) * 0.12, pa.getZ(i) + top.z + Math.sin(a) * 0.24); W.n.push(pa.getX(i) / 0.13, pa.getY(i) / 0.13, pa.getZ(i) / 0.13); W.u.push(0.5, 0.5); W.c.push(0.5, 0.62, 0.2); W.i.push(k0 + i); } }
-  return { wood: W.build(), leaf: F.build() };
-}
-
 const SPEC = {
   mango: { h: 2.9, R: 3.0, t: 0.21, limbs: 6, flat: 0.95, arch: 0.6, cards: 250, size: 1.35, tex: 'leaf_mango', tint: 0xffffff },
   neem: { h: 3.4, R: 2.7, t: 0.17, limbs: 6, flat: 1.0, arch: 0.5, cards: 210, size: 1.55, tex: 'leaf_neem', tint: 0xf2ffe0 },
@@ -65,22 +50,22 @@ let kit = null;
 export function treeKit() {
   if (kit) return kit; kit = {}; const amp = { a: 0.012, y0: 1.5, f: 0.022 }, bark = new THREE.MeshStandardMaterial({ map: ptex('palmbark_d', true), normalMap: ptex('palmbark_n'), color: 0x8a7560, vertexColors: true, roughness: 0.95 });
   for (const k in SPEC) { const s = SPEC[k], t = vtex(s.tex); kit[k] = { near: [1, 2].map(i => tree(i * 97 + k.length * 13, s, false)), far: [1, 2].map(i => tree(i * 97 + k.length * 13, s, true)), wood: bark, leaf: foliage(new THREE.MeshStandardMaterial({ map: t, color: s.tint, vertexColors: true, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.62 }), amp), depth: foliageDepth(t, amp) }; }
-  const pa = { a: 0.022, y0: 2, f: 0.05, uv: 'y' }, pt = vtex('palm');
-  kit.palm = { near: [1, 2].map(i => palm(i * 31, false)), far: [1, 2].map(i => palm(i * 31, true)), wood: foliage(new THREE.MeshStandardMaterial({ map: ptex('palmbark_d', true), normalMap: ptex('palmbark_n'), color: 0xc2b6a6, vertexColors: true, roughness: 0.95 }), { a: 0.022, y0: 2 }), leaf: foliage(new THREE.MeshStandardMaterial({ map: pt, vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.5 }), pa), depth: foliageDepth(pt, pa) };
+  const pa = { a: COCO.a, y0: COCO.y0, f: 0.05, uv: 'y' }, pt = vtex('palme'), lod = n => [0, 1, 2].map(i => ({ wood: plante(`coco${i}t${n}`), leaf: plante(`coco${i}f${n}`) })); // cocotiers modélisés dans Blender, trois niveaux de détail
+  kit.palm = { n: 3, near: lod(0), mid: lod(1), far: lod(2), wood: foliage(new THREE.MeshStandardMaterial({ map: ptex('palmbark_d', true), normalMap: ptex('palmbark_n'), color: 0xb9ad9d, roughness: 0.95 }), { a: COCO.a, y0: COCO.y0 }), leaf: feuille(COCO), depth: ombreFeuille(COCO), leafFar: foliage(new THREE.MeshStandardMaterial({ map: pt, vertexColors: true, alphaTest: 0.36, side: THREE.DoubleSide, roughness: 0.55 }), pa), depthFar: foliageDepth(pt, pa) };
   return kit;
 }
 
 // plantation par dalles : géométrie détaillée près du joueur, légère au loin
 export class Forest {
   constructor(w) {
-    this.w = w; this.tiles = []; const K = treeKit(), T = 130, map = new Map(), d = new THREE.Object3D(), far = w.q === 'high' ? 1e9 : 420; this.near = w.q === 'high' ? 115 : w.q === 'medium' ? 45 : 0;
-    const put = (kind, it, i) => { const v = i % 2, k = kind + v + ',' + Math.floor(it[0] / T) + ',' + Math.floor(it[2] / T); let t = map.get(k); if (!t) map.set(k, t = { kind, v, l: [], x: (Math.floor(it[0] / T) + 0.5) * T, z: (Math.floor(it[2] / T) + 0.5) * T }); t.l.push(it); };
+    this.w = w; this.tiles = []; const K = treeKit(), T = 130, map = new Map(), d = new THREE.Object3D(), far = w.q === 'high' ? 1e9 : 420; this.near = w.q === 'high' ? 115 : w.q === 'medium' ? 45 : 0; this.coco = w.q === 'high' ? [48, 300] : w.q === 'medium' ? [12, 150] : [-60, 62];
+    const put = (kind, it, i) => { const tx = Math.floor(it[0] / T), tz = Math.floor(it[2] / T), v = Math.abs(tx * 7 + tz * 13) % (K[kind].n || 2), k = kind + tx + ',' + tz; let t = map.get(k); if (!t) map.set(k, t = { kind, v, l: [], x: (Math.floor(it[0] / T) + 0.5) * T, z: (Math.floor(it[2] / T) + 0.5) * T }); t.l.push(it); };
     w.inst.palm.forEach((p, i) => put('palm', p, i)); const pick = ['mango', 'neem', 'neem', 'mango', 'mango', 'flame', 'mango', 'neem']; w.inst.tree.forEach((p, i) => put(w.cfg.style ? (i % 3 ? 'mango' : 'neem') : pick[Math.abs(Math.sin(i * 91.7) * 1000 | 0) % 8], p, i));
     const col = new THREE.Color();
     for (const t of map.values()) { const S = K[t.kind], lod = this.near ? 'far' : 'far', mk = (g, m) => { const im = new THREE.InstancedMesh(g, m, t.l.length); im.receiveShadow = true; im.castShadow = true; t.l.forEach((it, i) => { d.position.set(it[0], it[1], it[2]); d.rotation.set(0, it[4] || 0, 0); const s = it[3] || 1; d.scale.set(s, s * (0.92 + (i % 5) * 0.045), s); d.updateMatrix(); im.setMatrixAt(i, d.matrix); }); im.computeBoundingSphere(); w.group.add(im); return im; };
-      t.wood = mk(S[lod][t.v].wood, S.wood); t.leaf = mk(S[lod][t.v].leaf, S.leaf); t.leaf.customDepthMaterial = S.depth; t.l.forEach((it, i) => t.leaf.setColorAt(i, col.setHSL(0.24 + (i % 7) * 0.008, 0.1, 0.78 + (i % 4) * 0.07))); t.S = S; t.lod = 'far'; this.tiles.push(t); }
+      t.wood = mk(S[lod][t.v].wood, S.wood); t.leaf = mk(S[lod][t.v].leaf, S.leafFar || S.leaf); t.leaf.customDepthMaterial = S.depthFar || S.depth; t.l.forEach((it, i) => t.leaf.setColorAt(i, col.setHSL(0.24 + (i % 7) * 0.008, 0.1, 0.78 + (i % 4) * 0.07))); t.S = S; t.lod = 'far'; this.tiles.push(t); }
     this.cut = far; this.n = 0;
   }
-  update(x, z) { if (this.n++ % 12) return; for (const t of this.tiles) { const dd = Math.max(Math.abs(t.x - x), Math.abs(t.z - z)) - 65, l = dd < this.near ? 'near' : 'far'; if (l !== t.lod) { t.lod = l; t.wood.geometry = t.S[l][t.v].wood; t.leaf.geometry = t.S[l][t.v].leaf; } const v = dd < this.cut; t.wood.visible = t.leaf.visible = v; } }
+  update(x, z) { if (this.n++ % 12 && Math.hypot(x - this.px, z - this.pz) < 6) return; this.px = x; this.pz = z; for (const t of this.tiles) { const dd = Math.max(Math.abs(t.x - x), Math.abs(t.z - z)) - 65, l = t.S.mid ? (dd < this.coco[0] ? 'near' : dd < this.coco[1] ? 'mid' : 'far') : dd < this.near ? 'near' : 'far'; if (l !== t.lod) { t.lod = l; t.wood.geometry = t.S[l][t.v].wood; t.leaf.geometry = t.S[l][t.v].leaf; if (t.S.mid) { const f = l === 'far'; t.leaf.material = f ? t.S.leafFar : t.S.leaf; t.leaf.customDepthMaterial = f ? t.S.depthFar : t.S.depth; } } const v = dd < this.cut; t.wood.visible = t.leaf.visible = v; } }
 }
 export { U };

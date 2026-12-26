@@ -75,7 +75,7 @@ float hz(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))
 void main(){ float az=(vUv.x-.5)*2.*PI,el=vUv.y*vUv.y*PI*.5; vec3 d=vec3(cos(el)*cos(az),sin(el),cos(el)*sin(az)); vec3 sky=skyL(d)*uK; float e=pow(1.-d.y,3.5);
   sky+=uNight*(mix(vec3(.0034,.0060,.0150),vec3(.0100,.0125,.0230),e)+uGlow*vec3(.050,.034,.018)*e*e); float T=1.; vec3 L=vec3(0.);
   float a=(1.-d.y*d.y)/(2.*6360.),c0=uCl.z,c1=uCl.w,t0=2.*c0/(d.y+sqrt(d.y*d.y+4.*a*c0)),t1=2.*c1/(d.y+sqrt(d.y*d.y+4.*a*c1)); float cs=dot(d,uL),far=0.,wd=0.;
-  if(t0<70.&&uCl.y>0.){ t1=min(t1,t0+mix(22.,6.,d.y)); float n=float(STEPS),dt=(t1-t0)/n,t=t0+dt*hz(gl_FragCoord.xy); float p0=ph(cs,1.),p1=ph(cs,.55),p2=ph(cs,.25);
+  if(t0<70.&&uCl.y>0.){ t1=min(t1,t0+mix(22.,6.,d.y)); float n=float(STEPS),dt=(t1-t0)/n,t=t0+dt*(.25+.5*hz(gl_FragCoord.xy)); float p0=ph(cs,1.),p1=ph(cs,.55),p2=ph(cs,.25);
     for(int i=0;i<STEPS;i++){ vec3 p=d*t; p.y+=a*t*t; float k=dens(p,true); if(k>.001){ float od=0.,st=.05; vec3 q=p; for(int j=0;j<LSTEPS;j++){ q+=uL*st; od+=dens(q,j<2)*st; st*=1.9; } od*=SIG;
         float h=clamp((p.y-c0)/(c1-c0),0.,1.); vec3 S=uLC*(exp(-od)*p0+.55*exp(-od*.32)*p1+.36*exp(-od*.1)*p2+.085*exp(-od*.035))+mix(uAB,uAT,h*.75+.25)*mix(.42,1.,h)+uFl*vec3(.7,.8,1.)*(.25+h*.5);
         float x=exp(-k*SIG*dt); L+=T*(1.-x)*S; wd+=T*(1.-x); far+=T*(1.-x)*t; T*=x; if(T<.012) break; } t+=dt; } T=T<.02?0.:T; }
@@ -92,13 +92,14 @@ const V_SKY = 'varying vec3 vD; void main(){ vD=(modelMatrix*vec4(position,0.)).
 const F_SKY = /* glsl */`varying vec3 vD; uniform sampler2D tA,tB,tHaze; uniform float uMix,uNight,uT,uFl; uniform vec2 uRes; uniform vec3 uS,uSC,uM,uMC;
 vec3 h3(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.xxy+p.yxx)*p.zyx); }
 float n2(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h3(vec3(i,1.)).x,h3(vec3(i+vec2(1,0),1.)).x,f.x),mix(h3(vec3(i+vec2(0,1),1.)).x,h3(vec3(i+vec2(1,1),1.)).x,f.x),f.y); }
-#ifdef HQ
-vec4 S(sampler2D t,vec2 uv){ vec2 p=uv*uRes-.5,f=fract(p); p-=f; vec2 w0=f*(-.5+f*(1.-.5*f)),w1=1.+f*f*(-2.5+1.5*f),w2=f*(.5+f*(2.-1.5*f)),w3=f*f*(-.5+.5*f),g=w1+w2,o=w2/g; vec2 a=(p-.5)/uRes,b=(p+.5+o)/uRes,c=(p+2.5)/uRes;
-  return max(vec4(0.),(texture2D(t,vec2(b.x,a.y))*g.x*w0.y+texture2D(t,vec2(a.x,b.y))*w0.x*g.y+texture2D(t,b)*g.x*g.y+texture2D(t,vec2(c.x,b.y))*w3.x*g.y+texture2D(t,vec2(b.x,c.y))*g.x*w3.y)/(g.x*w0.y+w0.x*g.y+g.x*g.y+w3.x*g.y+g.x*w3.y)); }
-#else
-#define S(t,uv) texture2D(t,uv)
-#endif
-void main(){ vec3 d=normalize(vD); float el=asin(clamp(d.y,0.,1.)); vec2 uv=vec2(atan(d.z,d.x)*.15915494+.5,sqrt(el/1.5707963)); vec4 c=mix(S(tA,uv),S(tB,uv),uMix); float T=c.a*c.a;
+// lissage cubique en 4 lectures : les bords des nuages restent doux même avec un petit panorama
+vec4 S(sampler2D t,vec2 uv){ vec2 p=uv*uRes-.5,f=fract(p); p-=f; vec2 e=1.-f,w0=e*e*e/6.,w1=2./3.-.5*f*f*(2.-f),w3=f*f*f/6.,w2=1.-w0-w1-w3,g0=w0+w1,g1=w2+w3,a=(p-.5+w1/g0)/uRes,b=(p+1.5+w3/g1)/uRes;
+  return (texture2D(t,a)*g0.x+texture2D(t,vec2(b.x,a.y))*g1.x)*g0.y+(texture2D(t,vec2(a.x,b.y))*g0.x+texture2D(t,b)*g1.x)*g1.y; }
+void main(){ vec3 d=normalize(vD); float el=asin(clamp(d.y,0.,1.)); vec2 uv=vec2(atan(d.z,d.x)*.15915494+.5,sqrt(el/1.5707963));
+  #ifndef ENV
+  { vec2 q=uv*uRes*.42; vec2 w=vec2(n2(q),n2(q+19.7))-.5+(vec2(n2(q*2.7+7.),n2(q*2.7+31.))-.5)*.5; uv+=w*2.6/uRes; } // franges cotonneuses
+  #endif
+  vec4 c=mix(S(tA,uv),S(tB,uv),uMix); float T=c.a*c.a;
   #ifndef ENV
   if(d.y>-.03){ float k=dot(d,uS); c.rgb+=uSC*(smoothstep(.999955,.999972,k)*95.+pow(max(k,0.),5200.)*3.2+pow(max(k,0.),900.)*.22)*T;
     if(uNight>.02){ float hx=smoothstep(.0,.16,d.y);
@@ -112,7 +113,7 @@ void main(){ vec3 d=normalize(vD); float el=asin(clamp(d.y,0.,1.)); vec2 uv=vec2
   #include <colorspace_fragment>
 }`;
 
-const SIZES = { high: [2048, 512, 60, 5, 96], medium: [896, 256, 36, 4, 56], low: [512, 160, 22, 3, 40] }; // l, h, pas, pas de lumière, tranches
+const SIZES = { high: [2048, 512, 60, 5, 96], medium: [1280, 352, 36, 4, 88], low: [896, 232, 22, 3, 77] }; // l, h, pas, pas de lumière, tranches
 
 export class Atmos {
   constructor(r, q) {
@@ -125,7 +126,7 @@ export class Atmos {
     this.hz = [target(96, 12), target(96, 12)]; for (const t of this.hz) t.texture.wrapS = THREE.RepeatWrapping; this.mHz = passMat(F_HZ, { tMap: V(null), tOld: V(null), uMx: V(1) }); this.haze = Z.zHaze; this.haze.value = this.hz[0].texture;
     this.u = { tA: V(null), tB: V(null), tHaze: this.haze, uMix: V(0), uNight: this.m.uNight, uT: V(0), uFl: V(0), uRes: V(new THREE.Vector2(1, 1)), uS: this.S, uSC: c3(), uM: v3(-0.52, 0.72, 0.46), uMC: V(new THREE.Color(0.8, 0.86, 1)), zTone: Z.zTone, zTint: Z.zTint };
     const mk = (o = {}) => new THREE.ShaderMaterial({ vertexShader: V_SKY, fragmentShader: F_SKY, uniforms: this.u, side: THREE.BackSide, depthWrite: false, fog: false, ...o });
-    const g = new THREE.IcosahedronGeometry(10, 3); this.mesh = new THREE.Mesh(g, mk({ defines: q === 'low' ? {} : { HQ: 1 } })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 900; this.env = new THREE.Mesh(g, mk({ defines: { ENV: 1 }, toneMapped: false })); this.env.frustumCulled = false;
+    const g = new THREE.IcosahedronGeometry(10, 3); this.mesh = new THREE.Mesh(g, mk()); this.mesh.frustumCulled = false; this.mesh.renderOrder = 900; this.env = new THREE.Mesh(g, mk({ defines: { ENV: 1 }, toneMapped: false })); this.env.frustumCulled = false;
     this.key = ''; this.slice = 0; this.tier(q); this.noise(q === 'high' ? 96 : 64);
   }
   noise(n) { const t = this.n3 = new THREE.WebGL3DRenderTarget(n, n, n, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }); t.texture.wrapS = t.texture.wrapT = t.texture.wrapR = THREE.RepeatWrapping; const m = passMat(F_N3, { uZ: { value: 0 } }); for (let i = 0; i < n; i++) { m.uniforms.uZ.value = (i + 0.5) / n; runPass(this.r, m, t, i); } m.dispose(); this.m.t3.value = t.texture; }

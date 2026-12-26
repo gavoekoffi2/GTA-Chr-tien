@@ -57,7 +57,7 @@ export class Economy {
     const m = w.pois.market, add = async (id, base, name, anim, dist) => { const p = w.roadPoint(base.x, base.z, dist); const n = await G.crowd.addStatic(id, p.x, p.z, Math.random() * 6.28, anim, name); if (this.dead) { G.crowd.removeStatic(n); return null; } return n; };
     add('esi', m, T.cook, 'idle_look_around_01', 28).then(n => n && this.inter.push({ x: n.x, z: n.z, r: 3, icon: '🍲', prompt: () => t('meal', { p: fmt(PRICE.meal) }), act: () => this.meal(n) }));
     add('ama', m, T.boss, 'idle_neutral_01', 45).then(n => n && this.inter.push({ x: n.x, z: n.z, r: 3, icon: '💼', prompt: () => (this.job || G.missions.active ? null : t('job')), act: () => this.startDelivery(n) }));
-    for (const [k, id] of [['market', 'yao'], ['station', 'kodjo']]) add(id, w.pois[k], T.beggar, 'crouch_idle', 34).then(n => { if (!n) return; n.cool = 0; this.inter.push({ x: n.x, z: n.z, r: 2.8, prompt: () => t('alms', { p: fmt(PRICE.alms) }), act: () => this.alms(n) }); });
+    for (const [k, id] of [['market', 'yao'], ['station', 'kodjo']]) add(id, w.pois[k], T.beggar, 'crouch_idle', 34).then(n => { if (!n) return; n.cool = -999; this.inter.push({ x: n.x, z: n.z, r: 2.8, prompt: () => (this.time - n.cool > 90 ? t('alms', { p: fmt(PRICE.alms) }) : null), act: () => this.alms(n) }); });
     for (let i = 0; i < 14; i++) this.bottles.push(this.newBottle());
   }
   newBottle() { const w = this.world, c = this.G.player.pos, a = Math.random() * 6.283, d = 60 + Math.random() * 480, p = w.roadPoint(c.x + Math.cos(a) * d, c.z + Math.sin(a) * d, 60), m = makeItem(0x3fae6a); m.scale.setScalar(0.7); m.position.set(p.x, w.groundY(p.x, p.z), p.z); this.G.scene.add(m); return { mesh: m, x: p.x, z: p.z }; }
@@ -189,7 +189,7 @@ export class Economy {
   // renvoie l'action possible près du joueur
   nearby() {
     const pl = this.G.player, pp = pl.pos; if (this.ride) return { prompt: t('skip'), act: () => this.endRide(true) };
-    let best = null, bd = 1e9; for (const it of this.inter) { if (pl.vehicle && !it.any) continue; const d = D(it, pp); if (d < it.r && d < bd) { const p = it.prompt(); if (p) { bd = d; best = { prompt: p, act: it.act }; } } }
+    let best = null, bd = 1e9; for (const it of this.inter) { if (pl.vehicle && !it.any) continue; const d = D(it, pp); if (d < it.r && d < bd) { const p = it.prompt(); if (p) { bd = d; best = { prompt: p, act: it.act, d }; } } }
     return best;
   }
   mapIcons() { const out = []; for (const u of this.units) if (!u.busy) out.push({ x: u.v.pos.x, z: u.v.pos.z, ch: u.kind === 'zem' ? '🏍' : '🚕' }); for (const it of this.inter) if (it.icon) out.push({ x: it.x, z: it.z, ch: it.icon }); return out; }

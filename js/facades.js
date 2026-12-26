@@ -31,12 +31,23 @@ export function facadeTex(style, color, rng, res = 1024, d3 = true) {
   const rec = (x, y, w, hh, ro, me, deep = 255) => { rg.fillStyle = `rgb(${deep},${ro * 255 | 0},${me * 255 | 0})`; rg.fillRect(x / 2, y / 2, w / 2, hh / 2); };
   // dessine à la fois la couleur et le relief
   const R = (x, y, w, hh, fill, hv) => { if (fill) { g.fillStyle = fill; g.fillRect(x, y, w, hh); } if (hv !== undefined) { h.fillStyle = GREY(hv); h.fillRect(x * HS, y * HS, Math.max(1, w * HS), Math.max(1, hh * HS)); } };
-  const lit = (x, y, w, hh, col) => { e.fillStyle = col; e.fillRect(x * ES, y * ES, w * ES, hh * ES); };
+  // fenêtre éclairée : lampe au plafond, bas de la pièce plus sombre, rideau tiré, parfois l'écran bleuté d'une télévision
+  const lit = (x, y, w, hh, col) => {
+    const X = x * ES, Y = y * ES, W = w * ES, Q = hh * ES, k = rng(), b = 0.4 + rng() * 0.6, c = k < 0.08 ? '#a9c8ff' : k < 0.4 ? '#ffb765' : k < 0.75 ? '#ffcb8a' : col, gr = e.createLinearGradient(0, Y, 0, Y + Q);
+    gr.addColorStop(0, shade(c, b)); gr.addColorStop(0.45, shade(c, b * 0.72)); gr.addColorStop(1, shade(c, b * 0.3)); e.fillStyle = gr; e.fillRect(X, Y, W, Q);
+    const lx = X + W * (0.25 + rng() * 0.5), l = e.createRadialGradient(lx, Y + Q * 0.12, 0, lx, Y + Q * 0.12, Q * 0.5); l.addColorStop(0, 'rgba(255,236,200,.85)'); l.addColorStop(1, 'rgba(255,220,170,0)'); e.fillStyle = l; e.fillRect(X, Y, W, Q);
+    if (rng() < 0.55) { e.fillStyle = `rgba(${['70,30,20', '30,40,60', '60,50,24', '20,46,34'][rng() * 4 | 0]},.55)`; const cw = W * (0.22 + rng() * 0.3); e.fillRect(rng() < 0.5 ? X : X + W - cw, Y, cw, Q); }
+  };
   const glass = (x, y, w, hh) => { const gr = g.createLinearGradient(x, y, x + w, y + hh); gr.addColorStop(0, '#3b566b'); gr.addColorStop(0.55, '#1c2c3a'); gr.addColorStop(1, '#4a6b84'); g.fillStyle = gr; g.fillRect(x, y, w, hh); g.fillStyle = 'rgba(255,255,255,0.09)'; g.beginPath(); g.moveTo(x, y + hh); g.lineTo(x + w * 0.55, y); g.lineTo(x + w * 0.8, y); g.lineTo(x + w * 0.25, y + hh); g.fill(); R(x, y, w, hh, null, 70); rec(x, y, w, hh, 0.06, 0.55); };
   const s = C / 256; // échelle : 256 px par travée
   const block = style === 'block', brick = style === 'brick';
   g.fillStyle = block ? '#a49d93' : color; g.fillRect(0, 0, res, res); h.fillStyle = GREY(128); h.fillRect(0, 0, res, res); e.fillStyle = '#000'; e.fillRect(0, 0, res / 2, res / 2);
-  if (block || brick) { const bh = (brick ? 5.6 : 16.5) * s, bw = (brick ? 18 : 33) * s; for (let y = 0, r = 0; y < res; y += bh, r++) for (let x = -(r % 2) * bw / 2; x < res; x += bw) { const v = 0.9 + rng() * 0.2; g.fillStyle = brick ? shade(color, v) : shade('#a49d93', v); g.fillRect(x + 0.6, y + 0.6, bw - 1.2, bh - 1.2); } g.fillStyle = brick ? 'rgba(60,50,40,0.5)' : 'rgba(70,66,60,0.45)'; for (let y = 0; y < res; y += bh) g.fillRect(0, y, res, 1.2); h.fillStyle = GREY(118); for (let y = 0; y < res; y += bh) h.fillRect(0, y, res, 1.5); }
+  if (block) { // murs de parpaings : joints croisés, blocs inégaux, poteaux et chaînages en béton
+    const bh = 16.5 * s, bw = 33 * s; g.fillStyle = '#8f887d'; g.fillRect(0, 0, res, res); h.fillStyle = GREY(119); h.fillRect(0, 0, res, res);
+    for (let y = 0, r = 0; y < res; y += bh, r++) for (let x = -(r % 2) * bw / 2; x < res; x += bw) { const v = 0.86 + rng() * 0.24, j = 1.1 * s; g.fillStyle = shade(rng() < 0.16 ? '#aaa08f' : '#a49d93', v); g.fillRect(x + j / 2, y + j / 2, bw - j, bh - j); h.fillStyle = GREY(126 + rng() * 5 | 0); h.fillRect(x + j / 2, y + j / 2, bw - j, bh - j); if (rng() < 0.3) { g.fillStyle = `rgba(150,146,138,${0.3 + rng() * 0.4})`; g.fillRect(x + rng() * bw * 0.6, y + bh - j * 2, bw * (0.2 + rng() * 0.3), j * 3); } }
+    for (let c = 0; c <= N; c++) { for (const [x, y, w, hh] of [[c * C - 9 * s, 0, 18 * s, res], [0, c * C - 8 * s, res, 16 * s]]) { g.fillStyle = '#aaa497'; g.fillRect(x, y, w, hh); h.fillStyle = GREY(134); h.fillRect(x, y, w, hh); for (let k = 0; k < 40; k++) { g.fillStyle = `rgba(${rng() < 0.5 ? '70,64,56' : '200,194,184'},${rng() * 0.16})`; g.fillRect(x + rng() * w, y + rng() * hh, (2 + rng() * 9) * s, (2 + rng() * 12) * s); } } }
+  }
+  else if (brick) { const bh = (brick ? 5.6 : 16.5) * s, bw = (brick ? 18 : 33) * s; for (let y = 0, r = 0; y < res; y += bh, r++) for (let x = -(r % 2) * bw / 2; x < res; x += bw) { const v = 0.9 + rng() * 0.2; g.fillStyle = brick ? shade(color, v) : shade('#a49d93', v); g.fillRect(x + 0.6, y + 0.6, bw - 1.2, bh - 1.2); } g.fillStyle = brick ? 'rgba(60,50,40,0.5)' : 'rgba(70,66,60,0.45)'; for (let y = 0; y < res; y += bh) g.fillRect(0, y, res, 1.2); h.fillStyle = GREY(118); for (let y = 0; y < res; y += bh) h.fillRect(0, y, res, 1.5); }
   else if (style === 'haussmann') { g.fillStyle = 'rgba(90,80,60,0.16)'; for (let y = 0; y < res; y += C / 6) g.fillRect(0, y, res, 1.3); }
   weather(g, res, res, rng, block ? 1.6 : 1);
   const shut = ['#6b4a2f', '#2f5d4a', '#7a2f25', '#31506f', '#8a7a55', '#3d3d3d'], doorC = ['#1f4f8a', '#2f6b4a', '#7a2f25', '#5a4630', '#3a3f45', '#8a6a20'];
@@ -151,7 +162,7 @@ export function wallTex(kind, rng, french = true) {
   const base = kind === 'block' ? '#a49d93' : kind === 'ochre' ? '#d2a36a' : kind === 'green' ? '#a9bfa0' : '#e6dcc4';
   const R = (x, y, w, hh, fill, hv) => { if (fill) { g.fillStyle = fill; g.fillRect(x, y, w, hh); } if (hv !== undefined) { h.fillStyle = GREY(hv); h.fillRect(x * HS, y * HS, Math.max(1, w * HS), Math.max(1, hh * HS)); } };
   g.fillStyle = base; g.fillRect(0, 0, W, H); h.fillStyle = GREY(128); h.fillRect(0, 0, 512, 96);
-  if (kind === 'block') { for (let y = 0, r = 0; y < H; y += 16, r++) for (let x = -(r % 2) * 16; x < W; x += 32) { g.fillStyle = shade(base, 0.9 + rng() * 0.2); g.fillRect(x + 0.7, y + 0.7, 30.6, 14.6); } h.fillStyle = GREY(116); for (let y = 0; y < 96; y += 8) h.fillRect(0, y, 512, 1); }
+  if (kind === 'block') { const k = hc.width / W; g.fillStyle = '#8f887d'; g.fillRect(0, 0, W, H); h.fillStyle = GREY(119); h.fillRect(0, 0, hc.width, hc.height); for (let y = 0, r = 0; y < H; y += 16, r++) for (let x = -(r % 2) * 16; x < W; x += 32) { g.fillStyle = shade(base, 0.86 + rng() * 0.24); g.fillRect(x + 0.6, y + 0.6, 30.8, 14.8); h.fillStyle = GREY(126 + rng() * 5 | 0); h.fillRect((x + 0.6) * k, (y + 0.6) * k, 30.8 * k, 14.8 * k); } }
   weather(g, W, H, rng, 0.8);
   R(0, 0, W, 12, shade(base, 0.82), 190); for (let x = 0; x < W; x += 256) R(x, 0, 22, H, shade(base, 1.06), 165);
   for (let i = 0; i < 9; i++) streak(g, rng() * W, 12, 6 + rng() * 14, 40 + rng() * 90, 0.2);

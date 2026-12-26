@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { S, L } from './state.js';
 import { facadeTex, shopTex, wallTex } from './facades.js';
-import { ptex, ground, wall, aged, seaMat, wear } from './surface.js';
+import { ptex, ground, wall, aged, seaMat, wear, terre, piste, toit } from './surface.js';
+import { Terrain, lots } from './terrain.js';
 import { Forest } from './nature.js';
 import { Detail } from './detail.js';
 import { goods } from './market.js';
@@ -12,7 +13,7 @@ import { preloadLandmarks, placeLandmarks, clearZones } from './landmarks.js';
 export const WIDTH = [14, 11, 9, 7, 4.5, 2.5];
 export const CITIES = {
   lome: { name: 'Lomé', country: ['Togo', 'Togo'], water: 'ocean', ground: 'laterite', tree: 'palm', en: false,
-    walls: ['#e2c48c', '#d2a070', '#eadfc0', '#b9c9ae', '#dba882', '#b8c6d2', '#c9805a'], taxi: 0xf2c200, motos: 6, grade: 0, landmark: ["Monument de l'Indépendance", 'Independence Monument'] },
+    walls: ['#e6d2a6', '#d5b48e', '#efe7d6', '#b7c5ac', '#dcb7a0', '#b7c4ce', '#c79c80'], taxi: 0xf2c200, motos: 6, grade: 0, landmark: ["Monument de l'Indépendance", 'Independence Monument'] },
   cotonou: { name: 'Cotonou', country: ['Bénin', 'Benin'], water: 'ocean', ground: 'laterite', tree: 'palm', en: false,
     walls: ['#f0dcb0', '#e8c79a', '#d6e2d0', '#f3ead8', '#e0b99a'], taxi: 0xf2c200, motos: 8, grade: 2, landmark: ["Place de l'Étoile Rouge", 'Red Star Square'] },
   accra: { name: 'Accra', country: ['Ghana', 'Ghana'], water: 'ocean', ground: 'laterite', tree: 'palm', en: true,
@@ -130,13 +131,14 @@ function aoMat() { // ombre de contact au pied des murs
   if (_ao) return _ao; const cv = document.createElement('canvas'); cv.width = 4; cv.height = 64; const g = cv.getContext('2d'), gr = g.createLinearGradient(0, 64, 0, 0); gr.addColorStop(0, 'rgba(0,0,0,.62)'); gr.addColorStop(0.25, 'rgba(0,0,0,.34)'); gr.addColorStop(0.6, 'rgba(0,0,0,.1)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 4, 64);
   return _ao = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, side: THREE.DoubleSide });
 }
-function wearMat(gr) { // bords de chaussée ensablés, traces de roues, gouttes d'huile
-  if (_wear[gr]) return _wear[gr]; const W = 256, H = 1024, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'), r = rng32(5), dust = gr === 'laterite' ? '156,98,62' : '122,114,100';
+function wearMat(w) { // bords de chaussée ensablés, traces de roues, gouttes d'huile
+  const gr = w.afr ? 'laterite' : w.cfg.ground, mk = t => wear(new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), ptex(gr === 'laterite' ? 'laterite_d' : 'sand_d', true), w.afr ? w : null, w.q !== 'low');
+  if (_wear[gr]) return mk(_wear[gr]); const W = 256, H = 1024, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'), r = rng32(5), dust = gr === 'laterite' ? '156,98,62' : '122,114,100';
   for (const x of [0.2, 0.36, 0.64, 0.8]) for (let y = 0; y < H; y += 8) { const c = (x + Math.sin(y / H * 6.283) * 0.012) * W, w = 15 + r() * 6, gl = g.createLinearGradient(c - w, 0, c + w, 0); gl.addColorStop(0, 'rgba(14,13,12,0)'); gl.addColorStop(0.5, `rgba(14,13,12,${0.2 + r() * 0.1})`); gl.addColorStop(1, 'rgba(14,13,12,0)'); g.fillStyle = gl; g.fillRect(c - w, y, w * 2, 8); }
-  for (let k = 0; k < 90; k++) { const x = (r() < 0.5 ? 0.28 : 0.72) * W + (r() - 0.5) * 26, y = r() * H, s = 1 + r() * 4; g.fillStyle = `rgba(6,6,6,${0.15 + r() * 0.35})`; g.beginPath(); g.ellipse(x, y, s, s * 2, 0, 0, 7); g.fill(); }
+  for (let k = 0; k < 34; k++) { const x = (r() < 0.5 ? 0.28 : 0.72) * W + (r() - 0.5) * 34, y = r() * H; for (let j = 0, m = 3 + r() * 7; j < m; j++) { const s = 0.5 + r() * r() * 2.4; g.fillStyle = `rgba(10,9,8,${0.07 + r() * 0.16})`; g.beginPath(); g.ellipse(x + (r() - 0.5) * 9, y + (r() - 0.5) * 30, s, s * (1.6 + r() * 2), 0, 0, 7); g.fill(); } }
   for (const side of [0, 1]) for (let y = 0; y < H; y += 2) { const t = y / H * 6.283, w = (0.075 + 0.03 * Math.sin(t * 2) + 0.02 * Math.sin(t * 5 + side) + r() * 0.02) * W, gl = g.createLinearGradient(side ? W : 0, 0, side ? W - w * 1.7 : w * 1.7, 0); gl.addColorStop(0, `rgba(${dust},.92)`); gl.addColorStop(0.45, `rgba(${dust},.6)`); gl.addColorStop(1, `rgba(${dust},0)`); g.fillStyle = gl; g.fillRect(side ? W - w * 1.7 : 0, y, w * 1.7, 2); }
   for (let k = 0; k < 2600; k++) { const e = Math.pow(r(), 3) * 0.24, x = (r() < 0.5 ? e : 1 - e) * W; g.fillStyle = `rgba(${dust},${0.2 + r() * 0.5})`; g.fillRect(x, r() * H, 1 + r() * 2, 1 + r() * 2); }
-  const t = new THREE.CanvasTexture(cv); t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return _wear[gr] = wear(new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), ptex(gr === 'laterite' ? 'laterite_d' : 'sand_d', true));
+  const t = new THREE.CanvasTexture(cv); t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return mk(_wear[gr] = t);
 }
 // bande au sol : u en travers, v le long
 Bucket.prototype.fan = function (x, z, r, y) { for (let k = 0; k < 10; k++) { const a = k * 0.6283, b = a + 0.6283; this.tri([x, y, z], [x + Math.cos(a) * r, y, z + Math.sin(a) * r], [x + Math.cos(b) * r, y, z + Math.sin(b) * r], 6); const N = this.u.length; this.u[N - 6] = 0; this.u[N - 4] = 1; this.u[N - 2] = 1; } };
@@ -154,7 +156,7 @@ export class World {
     this.group = new THREE.Group(); scene.add(this.group);
     this.rng = rng32(cityId.length * 977 + 5);
     this.buckets = {}; this.mats = {}; this.segGrid = new Map(); this.polyGrid = new Map();
-    this.pois = {}; this.nightMats = []; this.walls = []; this.inst = { palm: [], tree: [], lamp: [], bench: [], stall: [], tank: [], rebar: [] };
+    this.pois = {}; this.nightMats = []; this.walls = []; this.inst = { palm: [], tree: [], lamp: [], bench: [], stall: [], tank: [], rebar: [], fer: [], tas: [], bloc: [], but: [] }; this.afr = !this.cfg.style; this.terU = { zTer: { value: null }, zTo: { value: new THREE.Vector4() }, zVert: { value: 0.5 } };
     const e = data.ext; this.ext = { x0: e[0], z0: e[1], x1: e[2], z1: e[3] };
     this.bounds = { x0: e[0] + 60, z0: e[1] + 60, x1: e[2] - 60, z1: e[3] - 60 };
     this.build();
@@ -169,9 +171,12 @@ export class World {
     const std = (name, o = {}) => new THREE.MeshStandardMaterial({ map: ptex(name + '_d', true), normalMap: ptex(name + '_n'), roughness: PH[name] ? 1 : 0.95, ...(PH[name] && q !== 'low' ? { roughnessMap: ptex(name + '_a'), aoMap: ptex(name + '_a') } : {}), ...o });
     const tint = (hex, g) => new THREE.Color(hex).multiplyScalar(g), rich = q !== 'low';
     if (type === 'tex') {
+      if (arg === 'terre') { m = std('laterite'); terre(m, this, { hq: rich }); return this.mats[k] = m; }
+      if (arg === 'sentier' || (arg === 'sandroad' && this.afr)) { m = std('sand', { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: arg === 'sentier' ? -0.5 : -1, polygonOffsetUnits: -1, aoMap: null, ...(rich ? {} : { normalMap: null }) }); piste(m, this, { hq: rich, fin: arg === 'sentier' }); return this.mats[k] = m; }
       if (arg === 'sandroad') { m = std('sand', { color: col(1.5, 1.3, 1.12), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, aoMap: null }); if (rich) ground(m, { road: 1, map2: ptex('sand2_d', true), k2: 0.5, g2: 0.8 }); else m.map = ptex('sand_d', true); return this.mats[k] = m; }
       const G = { asphalt: [col(0.62, 0.61, 0.6), { hard: 1, map2: 'asphalt2_d', k2: 0.5, g2: 1.25 }], pave: [col(1.95, 1.9, 1.85), { hard: 1 }], laterite: [col(1.25, 1.12, 1.02), { map2: 'laterite2_d', k2: 0.42, g2: 1.15, map3: 'grass_d' }], sand: [col(1.5, 1.42, 1.3), { map2: 'sand2_d', k2: 0.5, g2: 0.8 }], grass: [col(1.7, 2.3, 1.5), {}] }[arg];
       if (G) { m = std(arg, { color: G[0] }); if (rich) { const o = { ...G[1] }; for (const z of ['map2', 'map3']) if (o[z]) o[z] = ptex(o[z], true); ground(m, o); } }
+      else if (arg === 'toit') { m = std('concrete', { color: col(1.25, 1.21, 1.14), ...(rich ? {} : { normalMap: null }) }); toit(m, rich); }
       else { m = std(arg, arg === 'concrete' ? { color: col(1.25) } : {}); if (rich) aged(m, 0.8); }
     }
     else if (type === 'plaster') { m = std('plaster', { color: tint(arg, 2.3) }); if (rich) aged(m); }
@@ -186,7 +191,7 @@ export class World {
       this.nightMats.push(m);
     }
     else if (type === 'wall') { const t = wallTex(arg, this.rng, !this.cfg.en); m = new THREE.MeshStandardMaterial({ map: t.map, normalMap: t.nmap, roughness: 0.93 }); if (rich) aged(m); }
-    else if (type === 'ao') m = aoMat(); else if (type === 'wear') m = wearMat(this.cfg.ground);
+    else if (type === 'ao') m = aoMat(); else if (type === 'wear') m = wearMat(this);
     this.mats[k] = m; return m;
   }
   bk(k, x, z) { this.mat(k); const kk = x === undefined ? k : k + '@' + Math.floor(x / 420) + ',' + Math.floor(z / 420); if (!this.buckets[kk]) this.buckets[kk] = new Bucket(); return this.buckets[kk]; }
@@ -261,7 +266,7 @@ export class World {
       pts.sort((a, b) => a[0] - b[0]); pts.unshift([-4000, pts[0][1]]); pts.push([4000, pts[pts.length - 1][1]]); this.shore = pts;
     }
     // terre et mer
-    const gname = 'tex:' + cfg.ground;
+    const gname = this.afr ? 'tex:terre' : 'tex:' + cfg.ground;
     if (this.shore) {
       const land = this.bk(gname), sand = this.bk('tex:sand');
       const G0 = 140, xa = ex.x0 - 700, xb = ex.x1 + 700, za = ex.z0 - 700;
@@ -281,7 +286,7 @@ export class World {
     // eau intérieure, verdure, terrains
     const flt = a => a.map(v => v / 10);
     if (d.water.length) {
-      const wm2 = new THREE.MeshStandardMaterial({ color: cfg.water === 'river' ? 0x4f7672 : 0x3b7f8f, roughness: 0.15, metalness: 0.5, normalMap: ptex('water_n').clone() }); wm2.normalMap.repeat.set(1, 1); wm2.normalMap.needsUpdate = true;
+      const wm2 = new THREE.MeshStandardMaterial({ color: this.afr ? 0x2b3a2c : cfg.water === 'river' ? 0x4f7672 : 0x3b7f8f, roughness: this.afr ? 0.07 : 0.15, metalness: this.afr ? 0 : 0.5, normalScale: new THREE.Vector2(this.afr ? 0.3 : 1, this.afr ? 0.3 : 1), normalMap: ptex('water_n').clone() }); wm2.normalMap.repeat.set(1, 1); wm2.normalMap.needsUpdate = true;
       this.mats['water'] = wm2; const wb = this.buckets['water'] = new Bucket(); this.water2 = wm2;
       for (const w of d.water) { const p = flt(w); try { wb.poly(p, 0.035, 14); } catch (e) { continue; } this.addPoly(p); }
     }
@@ -292,18 +297,19 @@ export class World {
       for (const r of d.rivers) { const p = flt(r); this.rivers.push(p); for (let i = 0; i < p.length - 2; i += 2) { wb.ribbon(p[i], p[i + 1], p[i + 2], p[i + 3], cfg.riverW, 0.036, 14); for (let k = 0; k < 10; k++) { const a0 = k * Math.PI / 5, a1 = a0 + Math.PI / 5, rr = cfg.riverW / 2; wb.tri([p[i], 0.036, p[i + 1]], [p[i] + Math.cos(a0) * rr, 0.036, p[i + 1] + Math.sin(a0) * rr], [p[i] + Math.cos(a1) * rr, 0.036, p[i + 1] + Math.sin(a1) * rr], 14); } } }
     }
     this.greens = [];
-    for (const g of d.green) { const p = flt(g); try { this.bk('tex:grass').poly(p, 0.012, 2.6); this.greens.push(p); } catch (e) { /* polygone invalide */ } }
-    for (const g of d.pitch) { const p = flt(g); try { this.bk('tex:grass').poly(p, 0.03, 2.6); this.greens.push(p); } catch (e) { /* ignore */ } }
+    if (this.afr) for (const g of [...d.green, ...d.pitch]) this.greens.push(flt(g)); // la verdure est peinte dans le sol, sans bord net
+    else { for (const g of d.green) { const p = flt(g); try { this.bk('tex:grass').poly(p, 0.012, 2.6); this.greens.push(p); } catch (e) { /* polygone invalide */ } }
+      for (const g of d.pitch) { const p = flt(g); try { this.bk('tex:grass').poly(p, 0.03, 2.6); this.greens.push(p); } catch (e) { /* ignore */ } } }
     this.fuelSpots = (d.fuel || []).map(f => { let dx = f[2] - f[0], dz = f[3] - f[1]; const l = Math.hypot(dx, dz); if (l > 0.5) { dx /= l; dz /= l; } else dx = dz = 0; return [f[0] + dx * 4, f[1] + dz * 4]; });
     this.buildRoads();
     this.buildBuildings();
     this.setupPois();
     this.props();
-    decorate(this);
+    decorate(this); if (this.afr) { lots(this); this.ter = new Terrain(this); for (const P of this.ter.paths) for (let i = 1; i < P.length; i++) this.bk('tex:sentier', P[0][0], P[0][1]).strip(P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], 1.9, 0.022, 12, -1, 1); }
     for (const k in this.buckets) { if (!this.buckets[k].i.length) continue; const m = this.buckets[k].mesh(this.mats[k.split('@')[0]]); if (/asphalt|mark|pave|laterite|sand|grass|water|ao:|wear:|concrete@/.test(k) && !k.startsWith('plaster')) m.castShadow = false; if (k === 'mark') m.renderOrder = 3; if (k.startsWith('ao:')) m.renderOrder = 1; if (k.startsWith('wear:')) m.renderOrder = 2; if (!m.castShadow && /ao:|wear:/.test(k)) m.receiveShadow = k.startsWith('wear'); this.group.add(m); }
     this.buildInstances();
     this.greenBox = this.greens.map(g => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < g.length; i += 2) { x0 = Math.min(x0, g[i]); x1 = Math.max(x1, g[i]); z0 = Math.min(z0, g[i + 1]); z1 = Math.max(z1, g[i + 1]); } return [x0, x1, z0, z1, g]; });
-    this.forest = new Forest(this); if (this.q !== 'low') this.detail = new Detail(this);
+    this.forest = new Forest(this); if (this.q !== 'low' || this.afr) this.detail = new Detail(this);
     this.drawMap();
   }
 
@@ -323,7 +329,7 @@ export class World {
         if (e.to < i && this.nodes[e.to].adj.some(x => x.to === i)) { if (!(e.to < i)) continue; }
         if (e.to > i) continue; const m = this.nodes[e.to];
         if (e.paved) { this.bk('tex:pave', n.x, n.z).ribbon(n.x, n.z, m.x, m.z, e.w + 5, 0.02, 1.9); this.bk('tex:asphalt', n.x, n.z).ribbon(n.x, n.z, m.x, m.z, e.w, 0.05, 3.6); this.kerb(n, m, e); }
-        else if (e.cls <= 3) { if (this.q === 'low') this.bk('tex:sand', n.x, n.z).ribbon(n.x, n.z, m.x, m.z, e.w - 0.6, 0.03, 3); else this.bk('tex:sandroad', n.x, n.z).strip(n.x, n.z, m.x, m.z, e.w + 1.4, 0.03, 12, -1, 1); }
+        else if (e.cls <= 3) { if (this.q === 'low' && !this.afr) this.bk('tex:sand', n.x, n.z).ribbon(n.x, n.z, m.x, m.z, e.w - 0.6, 0.03, 3); else this.bk('tex:sandroad', n.x, n.z).strip(n.x, n.z, m.x, m.z, e.w + 1.4, 0.03, 12, -1, 1); }
         else this.bk(dirt, n.x, n.z).ribbon(n.x, n.z, m.x, m.z, e.w, 0.03, 1.9);
         if (e.cls <= 2) { const l = Math.hypot(m.x - n.x, m.z - n.z); if (l > 6) { const dx = (m.x - n.x) / l, dz = (m.z - n.z) / l, nx = -dz * 0.11, nz = dx * 0.11; const a = [n.x + dx * 2, n.z + dz * 2], b = [m.x - dx * 2, m.z - dz * 2];
           mk.quad([a[0] - nx, 0.06, a[1] - nz], [a[0] + nx, 0.06, a[1] + nz], [b[0] + nx, 0.06, b[1] + nz], [b[0] - nx, 0.06, b[1] - nz], 0, 0, 1, (l - 4) / 7); const N = mk.n.length; if (mk.n[N - 2] < 0) for (let q = 1; q <= 12; q++) mk.n[N - q] *= -1; } }
@@ -335,7 +341,7 @@ export class World {
 
   // bordures de trottoir et usure de la chaussée
   kerb(n, m, e) {
-    const l = Math.hypot(m.x - n.x, m.z - n.z); if (l < 3 || this.q === 'low') return; const dx = (m.x - n.x) / l, dz = (m.z - n.z) / l, w1 = n.adj.length > 2 ? n.w / 2 + 1.2 : 0, w2 = m.adj.length > 2 ? m.w / 2 + 1.2 : 0; this.bk('wear:', n.x, n.z).strip(n.x, n.z, m.x, m.z, e.w + 0.3, 0.054);
+    const l = Math.hypot(m.x - n.x, m.z - n.z); if (l < 3 || (this.q === 'low' && !this.afr)) return; const dx = (m.x - n.x) / l, dz = (m.z - n.z) / l, w1 = n.adj.length > 2 ? n.w / 2 + 1.2 : 0, w2 = m.adj.length > 2 ? m.w / 2 + 1.2 : 0; this.bk('wear:', n.x, n.z).strip(n.x, n.z, m.x, m.z, e.w + 0.3, 0.054); if (this.q === 'low') return;
     if (e.cls > 2 || l < w1 + w2 + 3) return; const K = this.bk('plaster:#b7b1a6', n.x, n.z), H = 0.15, W = 0.2;
     for (const s of [1, -1]) { const nx = -dz * s, nz = dx * s, o = e.w / 2 + 0.02, P = (t, k, y) => [n.x + dx * t + nx * (o + k), y, n.z + dz * t + nz * (o + k)], a = w1, b = l - w2, q = (A, B, C, D) => (s > 0 ? K.quad(B, A, D, C, 0, 0, (b - a) / 2, 0.1) : K.quad(A, B, C, D, 0, 0, (b - a) / 2, 0.1)); q(P(a, 0, 0), P(b, 0, 0), P(b, 0, H), P(a, 0, H)); q(P(b, W, 0), P(a, W, 0), P(a, W, H), P(b, W, H)); K.up(P(a, 0, H), P(b, 0, H), P(b, W, H), P(a, W, H), 2); }
   }
@@ -381,7 +387,7 @@ export class World {
         const rb = cfg.style ? this.bk(cfg.style === 'brick' ? 'tex:rooftile' : 'metal:#5c6670', cx, cz) : this.bk('tin:' + tinCols[rng() * tinCols.length | 0], cx, cz);
         rb.slope(v(0), v(1), r1, r0); rb.slope(v(2), v(3), r0, r1); rb.slope(v(1), v(2), r1); rb.slope(v(3), v(0), r0); this.ring(this.bk('flat:#6d5a48', cx, cz), eo, h - 0.28, h - 0.08, 0.05);
       } else {
-        const rb = low || kind === 3 ? this.bk('tin:' + tinCols[rng() * tinCols.length | 0], cx, cz) : this.bk('tex:concrete', cx, cz);
+        const rb = low || kind === 3 ? this.bk('tin:' + tinCols[rng() * tinCols.length | 0], cx, cz) : this.bk('tex:toit', cx, cz);
         try { rb.poly(low || kind === 3 ? outset(p, 0.4) : p, h, low ? 2.4 : 3.4); } catch (e) { /* ignore */ }
         if (low || kind === 3) this.ring(this.bk('flat:#6d5a48', cx, cz), outset(p, 0.42), h - 0.17, h + 0.02, 0.05); else if (this.q !== 'low') { const pc = style === 'glass' ? '#59646c' : style === 'block' ? '#a49d93' : color, rk = this.bk('plaster:' + pc, cx, cz); this.ring(rk, outset(p, 0.16), h - 0.12, h + 0.1, 0.16); this.ring(rk, p, h + 0.1, h + (lv >= 7 ? 1.1 : 0.7), 0.16, true); if (!cfg.style && lv < 6 && rng() < 0.3) for (let i = 0; i < n; i++) this.inst.rebar.push([p[i * 2] + (cx - p[i * 2]) * 0.03, h + 0.6, p[i * 2 + 1] + (cz - p[i * 2 + 1]) * 0.03]); }
         if (!low && lv < 9 && ar > 60 && rng() < 0.5) this.inst.tank.push([cx, h, cz]);
@@ -544,6 +550,10 @@ export class World {
     this.goods = goods(this.group, this.inst.stall, this.q);
     // fers à béton en attente sur les dalles
     place(merge([[-0.09, -0.09], [0.09, -0.09], [-0.09, 0.09], [0.09, 0.09]].map(([x, z], i) => tr(new THREE.CylinderGeometry(0.012, 0.012, 1.3, 4), x, 0.6, z, (i - 1.5) * 0.06))), new THREE.MeshStandardMaterial({ color: 0x5b3a26, roughness: 0.8, metalness: 0.4 }), this.inst.rebar, null, false);
+    // chantiers : poteaux ferraillés, tas de sable et de gravier, parpaings ; buts de foot en bois
+    { const I = this.inst, cm = this.mat('tex:concrete'); place(merge([tr(new THREE.BoxGeometry(0.2, 1, 0.2), 0, 0.5, 0)]), cm, I.fer, (d, it) => { d.scale.y = it[3] - 0.7; }); place(merge([[-0.07, -0.07], [0.07, -0.07], [-0.07, 0.07], [0.07, 0.07]].map(([x, z], i) => tr(new THREE.CylinderGeometry(0.008, 0.008, 0.9, 4), x, 0, z, (i - 1.5) * 0.05))), new THREE.MeshStandardMaterial({ color: 0x5b3a26, roughness: 0.8, metalness: 0.4 }), I.fer.map(f => [f[0], f[3] - 0.35, f[2]]), null, false);
+      const tg = new THREE.SphereGeometry(1, 18, 9, 0, 6.2832, 0, 1.5708), tp = tg.attributes.position, tu = tg.attributes.uv; for (let i = 0; i < tp.count; i++) { const x = tp.getX(i), y = tp.getY(i), z = tp.getZ(i), n = 1 + Math.sin(x * 5 + 1) * 0.07 + Math.sin(z * 6) * 0.07; tp.setXYZ(i, x * 1.5 * n, Math.pow(Math.max(0, y), 1.5) * 0.95 * n - 0.03, z * 1.35 * n); tu.setXY(i, x * 0.9, z * 0.9); } tg.computeVertexNormals(); const sable = new THREE.MeshStandardMaterial({ map: ptex('sand_d', true), normalMap: ptex('sand_n'), color: new THREE.Color(1.75, 1.6, 1.4), roughness: 1 }), grav = new THREE.MeshStandardMaterial({ map: ptex('concrete_d', true), normalMap: ptex('laterite_n'), color: new THREE.Color(0.95, 0.95, 1), roughness: 1 }), ech = (d, it) => { d.scale.set(it[3], it[3] * 0.95, it[3]); d.rotation.y = it[0] % 6; }; place(tg, sable, I.tas.filter(t => !t[4]), ech); place(tg, grav, I.tas.filter(t => t[4]), ech);
+      place(merge([new THREE.BoxGeometry(0.4, 0.19, 0.19)]), cm, I.bloc, (d, it) => { d.rotation.y = -it[3]; }); place(merge([tr(new THREE.CylinderGeometry(0.05, 0.06, 2.1, 6), -1.9, 1.05, 0), tr(new THREE.CylinderGeometry(0.05, 0.06, 2.15, 6), 1.9, 1.05, 0), tr(new THREE.CylinderGeometry(0.045, 0.045, 3.95, 6), 0, 2.08, 0, 0, 0, Math.PI / 2)]), new THREE.MeshStandardMaterial({ color: 0x8a6a48, roughness: 0.9 }), I.but, (d, it) => { d.rotation.y = it[3]; }); }
     // réservoirs d'eau sur les toits
     if (this.inst.tank.length) place(tr(new THREE.CylinderGeometry(0.9, 0.9, 1.6, 12), 0, 0.8, 0), new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.5 }), this.inst.tank, null);
   }
@@ -609,7 +619,7 @@ export class World {
     return this.freeNear(x, z, 0.8);
   }
   poi(name) { return this.pois[name] || this.pois.landmark; }
-  setNight(n) { for (const m of this.nightMats) m.emissiveIntensity = n * 1.7; if (this.lampMat) this.lampMat.emissiveIntensity = n * 14; if (this.poolMat) this.poolMat.opacity = n * 0.5; }
+  setNight(n) { for (const m of this.nightMats) m.emissiveIntensity = n * (this.q === 'low' ? 1.15 : 1.9); if (this.lampMat) this.lampMat.emissiveIntensity = n * 14; if (this.poolMat) this.poolMat.opacity = n * 0.5; }
   inGreen(x, z) { for (const b of this.greenBox) if (x > b[0] && x < b[1] && z > b[2] && z < b[3] && pip(b[4], x, z)) return true; return false; }
   lampsNear(x, z, n) { const out = []; for (const l of this.inst.lamp) { const d = (l[0] - x) ** 2 + (l[2] - z) ** 2; if (d < 4900) out.push([d, l[0] - 2 * Math.cos(l[3]), l[2] + 2 * Math.sin(l[3])]); } return out.sort((a, b) => a[0] - b[0]).slice(0, n); }
   update(dt, t) {
@@ -631,6 +641,7 @@ export class World {
     this.mapCanvas = cv; this.mapScale = sc;
   }
   dispose() {
+    if (this.ter) this.ter.dispose();
     this.group.traverse(o => { if (o.geometry) o.geometry.dispose(); const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) { for (const k of ['map', 'emissiveMap']) if (m[k] && m[k].isCanvasTexture) m[k].dispose(); m.dispose(); } });
     this.scene.remove(this.group);
   }

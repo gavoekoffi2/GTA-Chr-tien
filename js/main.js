@@ -6,6 +6,7 @@ import { World, CITIES, rng32 } from './world.js';
 import { createCharacter, loadAnimations, CHARACTERS, applyOutfit, TOPS, BOTTOMS, waxCanvas } from './characters.js';
 import { Input, Player } from './player.js';
 import { Vehicle, Traffic } from './vehicles.js';
+import { loadPlants } from './plantes.js';
 import { setVehicleNight, setPlateStyle, setVehicleQuality, loadVehicles, loadVehicleHD, updateVehicles } from './cars.js';
 import { foule } from './foule.js';
 import { Passants } from './passants.js';
@@ -295,16 +296,16 @@ function interact() {
   else { let near = null; for (const v of G.vehicles) if (Math.hypot(v.pos.x - pp.x, v.pos.z - pp.z) < v.radius + 2.2) near = v; if (near) { prompt = near.isMoto ? x('enter') : x('drive'); key = 'F'; if (inp.take('KeyF')) { pl.enter(near); return; } } }
   const near = eco.nearby(), of = !m.active && !pl.vehicle ? m.nearOffer() : null; let an = G.act.nearby(), jn = G.jobs ? G.jobs.nearby() : null;
   if (of && !G.act.busyEvent()) an = jn = null; // une mission toute proche passe avant le reste
+  const st = w.poi('station'), ds = !m.active && !pl.vehicle && st ? Math.hypot(st.x - pp.x, st.z - pp.z) : 99;
   if (G.act.active) { ui.setPrompt(prompt, key); inp.take('KeyE'); return; }
   if (m.prompt) { prompt = m.prompt; key = 'E'; }
   else if (jn && !G.act.busyEvent()) { prompt = jn.prompt; key = 'E'; if (inp.take('KeyE')) { jn.act(); return; } }
   else if (an) { prompt = an.prompt; key = 'E'; if (inp.take('KeyE')) { an.act(); return; } }
   else if (!m.active && m.nearOffer() && !pl.vehicle && !G.act.busyEvent()) { const o = m.nearOffer(); prompt = `${o.npc ? L(TALK) : L(START)} — ${L(o.def.title)}`; key = 'E'; if (inp.take('KeyE')) { eco.endJob(true); m.start(o); return; } }
   else if (!m.active && (G.build.nearby() || (G.fauna && G.fauna.nearby()))) { const b = G.build.nearby() || (G.fauna && G.fauna.nearby()); prompt = b.prompt; key = 'E'; if (inp.take('KeyE')) { b.act(); return; } }
-  else if (near) { prompt = near.prompt; key = 'E'; if (inp.take('KeyE')) { near.act(); return; } }
+  else if (near && !(ds < 6 && ds < near.d)) { prompt = near.prompt; key = 'E'; if (inp.take('KeyE')) { near.act(); return; } }
   else if (!m.active && !pl.vehicle) {
-    const st = w.poi('station');
-    if (Math.hypot(st.x - pp.x, st.z - pp.z) < 6) { prompt = x('travel'); key = 'E'; if (inp.take('KeyE')) { travelMenu(); return; } }
+    if (ds < 6) { prompt = x('travel'); key = 'E'; if (inp.take('KeyE')) { travelMenu(); return; } }
     else if (G.mate.nearby() && !G.crowd.nearestPed(pp, 1.7)) { const b = G.mate.nearby(); prompt = b.prompt; key = 'E'; if (inp.take('KeyE')) { b.act(); return; } }
     else { const p = G.crowd.nearestPed(pp, 2.3); if (p && p.pause <= 0 && !p.goto) { const tr = G.jobs && G.jobs.tracts > 0; prompt = tr ? L(['📜 Donner un tract et parler de Jésus', '📜 Give a tract and talk about Jesus']) : x('greet'); key = 'E'; if (inp.take('KeyE')) { G.crowd.stop(p, pp, 6); if (tr) { pl.heading = Math.atan2(p.ch.root.position.x - pp.x, p.ch.root.position.z - pp.z); G.jobs.greet(); return; } pl.heading = Math.atan2(p.ch.root.position.x - pp.x, p.ch.root.position.z - pp.z); const g = GREETINGS[Math.random() * GREETINGS.length | 0][0]; if (G.time - (p.greeted || -99) > 60) { p.greeted = G.time; S.greeted++; G.reward({ love: 1 }); } ui.say(x('passer'), L(g)); return; } } }
   }
@@ -392,8 +393,8 @@ async function boot() {
   addEventListener('pointerdown', () => audio.unlock(), { once: true }); addEventListener('keydown', () => audio.unlock(), { once: true });
   requestAnimationFrame(frame);
   try {
-    progress(0.06); setVehicleQuality(Q); const T0 = ['moto', 'scooter', 'trike', 'sedan', 'hatch', 'suv', 'pickup', 'minibus', 'ambulance', 'bus', 'truck']; let nl = 0; const step = p => p.then(v => { progress(0.06 + 0.26 * ++nl / (T0.length + 2)); return v; });
-    await Promise.all([step(loadAnimations()), step(foule.load(G.scene, Q)), ...T0.map(t => step(loadVehicles([t])))]);
+    progress(0.06); setVehicleQuality(Q); const T0 = ['moto', 'scooter', 'trike', 'sedan', 'hatch', 'suv', 'pickup', 'minibus', 'ambulance', 'bus', 'truck']; let nl = 0; const step = p => p.then(v => { progress(0.06 + 0.26 * ++nl / (T0.length + 3)); return v; });
+    await Promise.all([step(loadPlants()), step(loadAnimations()), step(foule.load(G.scene, Q)), ...T0.map(t => step(loadVehicles([t])))]);
     await enterCity(CITIES[S.city] ? S.city : 'lome', 'saved');
   } catch (e) { console.error(e); $('loadtext').textContent = 'Erreur : ' + (e.message || e); return; }
   ui.show('loading', false); showMenu(); pulse.init(G); richVehicles();

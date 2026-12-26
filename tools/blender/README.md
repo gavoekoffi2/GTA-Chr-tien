@@ -17,3 +17,15 @@ Refaire : `GAME=1 blender -b --python monument.py` → `blender -b --python bake
 
 La carte de Lomé a été agrandie vers le nord (bbox 6.107–6.153) en gardant le même centre, pour inclure la place de la Paix ;
 seuls les bâtiments proches de l'axe menant au monument sont ajoutés (`extension` dans `tools/cities.json`).
+
+## Végétation
+
+`nature/plantes.py` modélise les plantes de la ville : cocotiers (chaque foliole est une vraie lame), bananiers, papayers,
+buissons, maïs et herbes hautes, avec plusieurs niveaux de détail et l'ombre du ciel calculée par sommet.
+
+```bash
+cd tools/blender/nature && <python de Blender> plantes.py [dossier des images de contrôle]
+```
+
+Le script écrit `assets/veg/plantes.zv` (lu par `js/plantes.js`). La carte des sols (herbe, sable, terre battue, sentiers)
+et le remplissage des terrains vagues sont calculés au chargement par `js/terrain.js`.

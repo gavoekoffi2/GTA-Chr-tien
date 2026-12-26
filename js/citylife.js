@@ -124,9 +124,10 @@ export function decorate(w) {
   // vulcanisateurs : piles de pneus
   const tl = []; for (const t of tyres) { for (let k = 0; k < 5; k++) tl.push([t[0], 0.11 + k * 0.2, t[2], k * 0.7]); tl.push([t[0] + 0.75, 0.33, t[2] + 0.2, 99]); w.board([w.T('VULCANISATEUR', 'VULCANIZER'), w.T('COLLAGE — PNEUS', 'TYRE REPAIR')], t[0] - Math.cos(t[3]) * 1.3, t[2] + Math.sin(t[3]) * 1.3, t[3] + Math.PI / 2, 2.4, 0.9, 2.3, { bg: '#f2efe6', fg: '#111', border: '#b3261e', h: 110, w: 300 }); }
   inst(w, new THREE.TorusGeometry(0.27, 0.1, 6, 14).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x121212, roughness: 0.9 }), tl, (d, it) => { if (it[3] === 99) d.rotation.x = Math.PI / 2 - 0.25; else d.rotation.y = it[3]; });
-  // bougainvilliers sur les murs
+  // bougainvilliers sur les murs (plantes en vraies feuilles, voir detail.js)
+  if (afr) w.bushes = bushes; else {
   const BC = [0xc2185b, 0xd81b60, 0xe65100, 0xf06292, 0x2e7d32];
-  inst(w, new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ roughness: 1 }), bushes, (d, it, i, im) => { d.scale.set(1.5 + it[3], 0.75, 0.7); d.rotation.y = it[3] * 6; im.setColorAt(i, col.setHex(BC[it[3] * BC.length | 0])); }, false);
+  inst(w, new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ roughness: 1 }), bushes, (d, it, i, im) => { d.scale.set(1.5 + it[3], 0.75, 0.7); d.rotation.y = it[3] * 6; im.setColorAt(i, col.setHex(BC[it[3] * BC.length | 0])); }, false); }
 
   // ---------- halos des lampadaires la nuit ----------
   if (w.inst.lamp.length && q !== 'low') {

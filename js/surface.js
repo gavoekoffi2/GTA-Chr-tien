@@ -56,14 +56,39 @@ export function ground(mat, o = {}) {
         zPud=smoothstep(.55,.5,zf(vWP.xz*.13+19.))*zWet; diffuseColor.rgb*=1.-zWet*${o.hard ? '.42' : '.34'}-zPud*.18;`) + (RD ? 'diffuseColor.a*=smoothstep(.02,.3,zEdge+(zB-.5)*.45+(zf(vWP.xz*1.3)-.5)*.22);' : ''))
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,mix(${o.hard ? '.3' : '.62'},.035,zPud),zWet);`)
       .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace(/texture2D\( normalMap, vNormalMapUv \)/g, 'mix(texture2D(normalMap,' + (RD ? 'vWP.xz*.32' : 'vNormalMapUv') + '),texture2D(normalMap,zUvB),zMix)') + `
-        { normal=normalize(mix(normal,nonPerturbedNormal,zPud*.96+zWet*.25)); if(zRain>.02&&zPud>.2){ vec2 r=zrip(vWP.xz*2.4,zTime)+zrip(vWP.xz*3.7+4.,zTime+.4); normal=normalize(normal+(viewMatrix*vec4(r.x,0.,r.y,0.)).xyz*.32*zRain); } }`);
+        { normal=normalize(mix(normal,nonPerturbedNormal,zPud*.96+zWet*.25)); if(zRain>.02&&zPud>.2){ vec2 r=zrip(vWP.xz*2.4,zTime)+zrip(vWP.xz*3.7+4.,zTime+.4); normal=normalize(normal+(viewMatrix*vec4(r.x,0.,r.y,0.)).xyz*.26*zRain*smoothstep(17.,5.,length(vViewPosition))); } }`);
   });
 }
 
+// ---------- terre des villes africaines : latérite, sable et herbe mélangés d'après la carte du terrain ----------
+export function terre(mat, w, o = {}) {
+  const u = { ...w.terU, zWet: U.wet, zRain: U.rain, zTime: U.time, map2: { value: ptex('sand_d', true) }, map3: { value: ptex('grass_d', true) } }, HQ = !!o.hq;
+  return hook(mat, `t:${HQ}`, u, sh => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\nuniform sampler2D zTer,map2,map3; uniform vec4 zTo; uniform float zWet,zRain,zTime,zVert; float zPud,zMix; vec2 zUvB; ${RIPPLE}`)
+      .replace('#include <map_fragment>', `
+        vec4 zr=texture2D(zTer,(vWP.xz-zTo.xy)*zTo.zw); ${HQ ? `float zB=zf(vWP.xz*.17+5.); zMix=smoothstep(.38,.62,zB); zUvB=mat2(.8,.6,-.6,.8)*vMapUv*.61+.37; float zq=zf(vWP.xz*.55+11.)-.5;
+        vec3 z1=mix(texture2D(map,vMapUv).rgb,texture2D(map,zUvB).rgb,zMix), z2=mix(texture2D(map2,vMapUv*.9+.21).rgb,texture2D(map2,zUvB*1.2).rgb,zMix), z3=mix(texture2D(map3,vMapUv*1.35).rgb,texture2D(map3,zUvB*1.7+.5).rgb,zMix);` : `float zq=0.; vec3 z1=texture2D(map,vMapUv).rgb, z2=texture2D(map2,vMapUv*.9+.21).rgb, z3=texture2D(map3,vMapUv*1.35).rgb;`}
+        float l1=dot(z1,vec3(.33)), l3=z3.g; z1*=vec3(1.3,1.5,1.72); z2*=vec3(1.62,1.52,1.36); vec3 vf=mix(vec3(2.0,1.95,1.9),vec3(1.0,1.72,1.75),clamp(zVert+(zr.r-.5)*.7+zq*.6,0.,1.)); z3*=vf;
+        float ws=smoothstep(.3,.72,zr.g+zq*.35+(l1-.13)*-1.4), wg=smoothstep(.34,.66,zr.r+zq*.4+(l3-.05)*4.);
+        vec3 zc=mix(mix(z1,z2,ws),z3,wg); zc*=mix(.5,1.12,zr.b);
+        diffuseColor.rgb*=zc; ${HQ ? 'zPud=smoothstep(.45,.4,zf(vWP.xz*.13+19.)+wg*.12)*zWet;' : 'zPud=0.;'} diffuseColor.rgb*=mix(vec3(1.),vec3(.5,.44,.38),zWet); diffuseColor.rgb*=1.-zPud*.3;`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,mix(.78,.05,zPud),zWet);');
+    if (HQ) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace(/texture2D\( normalMap, vNormalMapUv \)/g, 'mix(texture2D(normalMap,vNormalMapUv),texture2D(normalMap,zUvB),zMix)') + `
+        { normal=normalize(mix(normal,nonPerturbedNormal,zPud*.96+zWet*.25)); if(zRain>.02&&zPud>.2){ vec2 r=zrip(vWP.xz*2.4,zTime)+zrip(vWP.xz*3.7+4.,zTime+.4); normal=normalize(normal+(viewMatrix*vec4(r.x,0.,r.y,0.)).xyz*.26*zRain*smoothstep(17.,5.,length(vViewPosition))); } }`);
+  });
+}
+// piste de terre et sentiers : bords fondus dans le terrain, ornières
+export function piste(mat, w, o = {}) {
+  return hook(mat, `p:${!!o.hq}${!!o.fin}`, { ...w.terU, zWet: U.wet }, sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\nuniform sampler2D zTer; uniform vec4 zTo; uniform float zWet;').replace('#include <map_fragment>', `
+        vec2 zu=vWP.xz*.32; vec3 zs=texture2D(map,zu).rgb; ${o.hq ? 'zs=mix(zs,texture2D(map,mat2(.8,.6,-.6,.8)*zu*.57+.3).rgb,.5); float zn2=zf(vWP.xz*.9);' : 'float zn2=clamp(zs.g*3.2,0.,1.);'} float ze=1.-abs(vMapUv.x); vec4 zr=texture2D(zTer,(vWP.xz-zTo.xy)*zTo.zw);
+        float zo=${o.fin ? '0.' : 'smoothstep(.17,.05,abs(abs(vMapUv.x)-.4))*(.6+.4*zn2)'}; vec3 zc=zs*vec3(1.62,1.46,1.24)*mix(vec3(1.),vec3(.97,.8,.66),(1.-zr.g)*.55); zc*=1.-zo*.2; diffuseColor.rgb*=zc*mix(vec3(1.),vec3(.52,.46,.4),zWet); diffuseColor.a*=smoothstep(.04,${o.fin ? '.9' : '.42'},ze+(zn2-.5)*.5)${o.fin ? '*.78' : ''};`)
+      .replace(/vNormalMapUv/g, 'vNormalMapUv'); });
+}
+
 // bords ensablés de la chaussée : la couleur vient du vrai sol, la découpe est irrégulière
-export function wear(mat, tex) {
-  return hook(mat, 'wr', { zWet: U.wet, zD: { value: tex } }, sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\nuniform float zWet; uniform sampler2D zD;').replace('#include <map_fragment>', `#include <map_fragment>
-    { float k=smoothstep(.02,.12,diffuseColor.r-diffuseColor.b); float n=zf(vWP.xz*.9)*.6+zf(vWP.xz*.16)*.6; vec3 s=mix(texture2D(zD,vWP.xz*.3).rgb,texture2D(zD,vWP.zx*.17+.3).rgb,.5)*1.15; diffuseColor.rgb=mix(diffuseColor.rgb,s,k)*(1.-zWet*.35); diffuseColor.a*=mix(1.,smoothstep(.32,.78,n*.75+diffuseColor.a*.42),k); }`); });
+export function wear(mat, tex, w, hq) {
+  return hook(mat, 'wr' + (w ? hq ? 2 : 1 : 0), { zWet: U.wet, zD: { value: tex }, ...(w ? { ...w.terU, zS: { value: ptex('sand_d', true) } } : {}) }, sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\nuniform float zWet; uniform sampler2D zD;' + (w ? ' uniform sampler2D zTer,zS; uniform vec4 zTo;' : '')).replace('#include <map_fragment>', `#include <map_fragment>
+    { float k=smoothstep(.02,.12,diffuseColor.r-diffuseColor.b); float n=zf(vWP.xz*.9)*.6+zf(vWP.xz*.16)*.6; vec3 s=${w ? 'mix(texture2D(zD,vWP.xz*.25).rgb*vec3(1.3,1.5,1.72),' + (hq ? 'mix(texture2D(zS,vWP.xz*.3).rgb,texture2D(zS,vWP.zx*.17+.3).rgb,.5)' : 'texture2D(zS,vWP.xz*.3).rgb') + '*vec3(1.62,1.5,1.32),smoothstep(.12,.55,texture2D(zTer,(vWP.xz-zTo.xy)*zTo.zw).g+(n-.6)*.4))*.94' : 'mix(texture2D(zD,vWP.xz*.3).rgb,texture2D(zD,vWP.zx*.17+.3).rgb,.5)*1.15'}; diffuseColor.rgb=mix(diffuseColor.rgb,s,k)*(1.-zWet*.42); diffuseColor.a*=mix(1.,smoothstep(.32,.78,n*.75+diffuseColor.a*.42),k); }`); });
 }
 
 // ---------- Murs : crépi photo, salissures, ombre au pied, fenêtres réellement en creux ----------
@@ -95,6 +120,13 @@ export function wall(mat, o = {}) {
     if (o.recess) sh.fragmentShader = '#define ZREC\n' + sh.fragmentShader;
   });
 }
+// dalles de toit : béton patiné, auréoles d'humidité, sans motif répété vu d'en haut
+export function toit(mat, hq) {
+  return hook(mat, 'to' + !!hq, { zWet: U.wet }, sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\nuniform float zWet;').replace('#include <map_fragment>', `
+    { vec2 q=vWP.xz; float m=zf(q*.05+8.); ${hq ? 'float n=zf(q*.27); vec3 c=mix(texture2D(map,q*.19).rgb,texture2D(map,mat2(.8,.6,-.6,.8)*q*.093+.3).rgb,smoothstep(.38,.62,n));' : 'vec3 c=texture2D(map,q*.11).rgb;'}
+      c=mix(vec3(dot(c,vec3(.33))),c,.6); c*=mix(.6,1.12,m); c*=mix(vec3(1.),vec3(.42,.42,.4),smoothstep(.55,.72,zf(q*.12+21.))*.8); ${hq ? 'c*=mix(.88,1.06,zn(q*1.3)); c=mix(c,c*vec3(1.15,1.,.82),smoothstep(.5,.7,zn(q*.21+40.))*.6);' : ''}
+      diffuseColor.rgb*=c*(1.-zWet*.35); }`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor*=1.-zWet*.5;'); });
+}
 // surfaces simples (crépi peint, béton, tôle) : juste patine et ombre au pied
 export function aged(mat, k = 1) {
   return hook(mat, 'a:' + k, { zWet: U.wet }, sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\nuniform float zWet;').replace('#include <map_fragment>', `#include <map_fragment>
@@ -114,7 +146,7 @@ export function foliage(mat, amp) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 zSunV,zSunC;')
       .replace('#include <map_fragment>', `#include <map_fragment>\n { vec2 zz=vMapUv*vec2(textureSize(map,0)); vec2 dx=dFdx(zz),dy=dFdy(zz); float l=max(0.,.5*log2(max(dot(dx,dx),dot(dy,dy)))); diffuseColor.a*=1.+l*.3; }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n { float b=pow(max(dot(-normalize(vViewPosition),zSunV),0.),3.); totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.1,1.25,.5)*zSunC*(b*.55+.06); }`)
-      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal=normalize(vNormal);'); };
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal=normalize(vNormal);').replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n material.specularColor*=.3;'); };
   mat.customProgramCacheKey = () => 'f:' + JSON.stringify(amp); return mat;
 }
 export function foliageDepth(map, amp) {
