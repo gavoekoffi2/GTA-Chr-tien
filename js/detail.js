@@ -74,7 +74,7 @@ export class Detail {
   }
   // un jardin vient d'être planté : on désherbe autour
   refait(x, z) { const i = Math.floor(x / CS), j = Math.floor(z / CS); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) this.cells.delete((i + a) + ',' + (j + b)); this.last = [1e9, 1e9]; }
-  put(k, x, y, z, ry, sx, sy, sz, hex, rx = 0, rz = 0) { for (const q of this.w.ronds) if ((x - q.x) ** 2 + (z - q.z) ** 2 < (q.r + 1.4) ** 2) return; d.position.set(x, y, z); d.rotation.set(rx, ry, rz, 'YXZ'); d.scale.set(sx, sy, sz); d.updateMatrix(); if (typeof hex === 'number') col.setHex(hex); else col.set(hex); (this.cur[k] || (this.cur[k] = [])).push({ m: d.matrix.toArray(), c: [col.r, col.g, col.b] }); }
+  put(k, x, y, z, ry, sx, sy, sz, hex, rx = 0, rz = 0) { if (this.w.stade.dans(x, z)) return; for (const q of this.w.ronds) if ((x - q.x) ** 2 + (z - q.z) ** 2 < (q.r + 1.4) ** 2) return; d.position.set(x, y, z); d.rotation.set(rx, ry, rz, 'YXZ'); d.scale.set(sx, sy, sz); d.updateMatrix(); if (typeof hex === 'number') col.setHex(hex); else col.set(hex); (this.cur[k] || (this.cur[k] = [])).push({ m: d.matrix.toArray(), c: [col.r, col.g, col.b] }); }
   // éléments en relief d'un pan de mur, alignés sur les fenêtres dessinées dans la texture
   wall(b) {
     const { x1, z1, x2, z2, l, u, v0, gh, h, style, color, layout, shop } = b, dx = (x1 - x2) / l, dz = (z1 - z2) / l, nx = -dz, nz = dx, ry = Math.atan2(nx, nz), light = '#' + new THREE.Color(style === 'block' ? '#b9b2a6' : color === 'x' ? '#b9b2a6' : color).lerp(new THREE.Color('#ffffff'), 0.25).getHexString(), rows = Math.floor((h - gh) / 3.1 + 0.05), c0 = Math.floor(u * 4 + 1e-4), off = (u * 4 - c0) * 3.2;

@@ -120,5 +120,5 @@ export class Light {
     this.ht = (this.ht || 0) - dt; if (this.ht <= 0) { this.ht = 0.4; this.hud(); }
   }
   golfe() { const el = document.getElementById('zone'); if (!el) return; el.innerHTML = `<b>${L(['Golfe de Guinée', 'Gulf of Guinea'])}</b><span>${esc(L([`Au large de ${this.G.world.cityName()}`, `Off ${this.G.world.cityName()}`]))}</span>`; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); }
-  card(i) { const el = document.getElementById('zone'); if (!el) return; const v = Math.round(this.val[i]); el.innerHTML = `<b>${esc(this.name(i))}</b><span>${esc(this.G.world.cityName())} · ${L(['Lumière', 'Light'])} ${v} %</span>`; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); }
+  card(i) { const el = document.getElementById('zone'); if (!el) return; const q = (this.G.banner.fin || 0) - performance.now(); clearTimeout(this.cT); if (q > 0 || document.getElementById('defi-btn')) { this.cT = setTimeout(() => { if (this.cur === i) this.card(i); }, Math.max(0, q) + 400); return; } /* jamais par-dessus une grande annonce */ const v = Math.round(this.val[i]); el.innerHTML = `<b>${esc(this.name(i))}</b><span>${esc(this.G.world.cityName())} · ${L(['Lumière', 'Light'])} ${v} %</span>`; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); }
 }

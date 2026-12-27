@@ -50,8 +50,8 @@ export class Garage {
   get count() { return Object.keys(this.ensure().v).length; }
   give(t, color) { const g = this.ensure(), two = !!CARS[t].two; if (!g.v[t]) { g.v[t] = this.rec(t); if (color !== undefined) g.v[t].c = color; } S.owned[two ? 'moto' : 'car'] = true; g[two ? 'two' : 'four'] = t; save(); return g.v[t]; }
   // réglages : du neuf, jamais cumulés deux fois
-  tune(v) {
-    const r = v.rec, M = v.model, u = S.up || {}, [e, b, p] = r ? r.u : [0, 0, 0]; v.maxSpeed = M.v * (u.engine ? 1.15 : 1) * (1 + e * 0.055); v.up = { engine: (u.engine ? 1.18 : 1) * (1 + e * 0.1), brake: 1 + b * 0.16, grip: 1 + p * 0.09, eco: 1 - e * 0.05 }; v.tank0 = v.tank0 || v.tank; v.tank = v.tank0 * (u.tank ? 1.6 : 1); v.upg = true; return v;
+  tune(v, r = v.rec, moteur = !!(S.up && S.up.engine)) {
+    const M = v.model, u = S.up || {}, [e, b, p] = r ? r.u : [0, 0, 0]; v.regl = [e, b, p, moteur ? 1 : 0]; v.maxSpeed = M.v * (moteur ? 1.15 : 1) * (1 + e * 0.055); v.up = { engine: (moteur ? 1.18 : 1) * (1 + e * 0.1), brake: 1 + b * 0.16, grip: 1 + p * 0.09, eco: 1 - e * 0.05 }; v.tank0 = v.tank0 || v.tank; v.tank = v.tank0 * (u.tank ? 1.6 : 1); v.upg = true; return v;
   }
   texts(r) { const k = CARS[r.t].two ? 0 : 1; setOwnText(16 + k, r.s); setOwnText(18 + k, r.x); return { rs: r.s ? 16 + k : 15, rp: r.x ? 18 + k : r.t.length % 3 }; }
   make(r) {

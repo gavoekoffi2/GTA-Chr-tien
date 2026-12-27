@@ -74,6 +74,7 @@ export const pulse = {
     if (!this.on) return; this.push({ k: 'mission', u: uid(), id, title, ok: !!ok }); if (ok) this.wins++; this.last = { id, title }; this.flush();
     if (this.due() && ok) this.wait = 9; else if (this.sec - this.lastMood > 8 * MIN) { this.wait = 7; }
   },
+  note(id, title, ok) { this.push({ k: 'mission', u: uid(), id, title, ok: !!ok }); this.flush(); }, // défis entre amis : comptés, sans demander d'avis
   due() { const m = this.me, t = S.playT || 0; if (m.done) return Date.now() - m.done > 45 * 864e5 && t > (m.ask || 0); return t > (m.ask || 0) && (t > 8 * MIN || this.wins >= 2); },
   propose() { // jamais pendant une mission, une course ou un dialogue
     const G = this.G; if (ui.busy || G.state !== 'play' || G.missions.active || G.act.active || G.cinema.shot || (G.player.vehicle && Math.abs(G.player.vehicle.speed) > 2)) { this.wait = 12; this.tries = (this.tries || 0) + 1; if (this.tries > 12) { this.tries = 0; this.wait = 0; } return; }

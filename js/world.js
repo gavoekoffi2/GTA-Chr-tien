@@ -10,6 +10,7 @@ import { Detail } from './detail.js';
 import { Rue } from './rue.js';
 import { decorate } from './citylife.js';
 import { preloadLandmarks, placeLandmarks, clearZones } from './landmarks.js';
+import { Stade } from './stade.js';
 
 export const WIDTH = [14, 11, 9, 7, 4.5, 2.5];
 export const CITIES = {
@@ -292,8 +293,10 @@ export class World {
     else { for (const g of d.green) { const p = flt(g); try { this.bk('tex:grass').poly(p, 0.012, 2.6); this.greens.push(p); } catch (e) { /* polygone invalide */ } }
       for (const g of d.pitch) { const p = flt(g); try { this.bk('tex:grass').poly(p, 0.03, 2.6); this.greens.push(p); } catch (e) { /* ignore */ } } }
     this.fuelSpots = (d.fuel || []).map(f => { let dx = f[2] - f[0], dz = f[3] - f[1]; const l = Math.hypot(dx, dz); if (l > 0.5) { dx /= l; dz /= l; } else dx = dz = 0; return [f[0] + dx * 4, f[1] + dz * 4]; });
+    this.chantier = true; this.stade = new Stade(this);
     this.buildRoads();
     this.buildBuildings();
+    this.stade.pose();
     this.setupPois();
     this.props();
     decorate(this); if (this.afr) { lots(this); this.ter = new Terrain(this); for (const P of this.ter.paths) for (let i = 1; i < P.length; i++) this.bk('tex:sentier', P[0][0], P[0][1]).strip(P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], 1.9, 0.022, 12, -1, 1); }
@@ -301,7 +304,7 @@ export class World {
     this.buildInstances();
     this.greenBox = this.greens.map(g => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < g.length; i += 2) { x0 = Math.min(x0, g[i]); x1 = Math.max(x1, g[i]); z0 = Math.min(z0, g[i + 1]); z1 = Math.max(z1, g[i + 1]); } return [x0, x1, z0, z1, g]; });
     this.forest = new Forest(this); if (this.q !== 'low' || this.afr) this.detail = new Detail(this);
-    this.drawMap();
+    this.drawMap(); this.chantier = false;
   }
 
   buildRoads() {
@@ -353,6 +356,7 @@ export class World {
     const cfg = this.cfg, rng = this.rng, tinCols = ['#b0685a', '#9aa3aa', '#a8785c', '#8f9a9e', '#b9bcbc', '#8e6f5e', '#7f9aae'];
     this.bInfo = [];
     for (const b of this.data.b) {
+      if (b === this.stade.bat) continue; // l'enceinte du stade est construite à part
       const lv = b[0], kind = b[1], n = (b.length - 2) / 2, p = new Array(n * 2);
       for (let i = 0; i < n * 2; i++) p[i] = b[i + 2] / 10; if (!this.degage(p)) { this.otes = (this.otes || 0) + 1; continue; }
       let ar = 0, cx = 0, cz = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n; ar += p[i * 2] * p[j * 2 + 1] - p[j * 2] * p[i * 2 + 1]; cx += p[i * 2]; cz += p[i * 2 + 1]; }
@@ -573,7 +577,7 @@ export class World {
     for (const p of this.rivers) for (let i = 0; i < p.length - 2; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - p[i]) * dx + (z - p[i + 1]) * dz) / L2)), cx = p[i] + dx * t, cz = p[i + 1] + dz * t, d = Math.hypot(x - cx, z - cz); if (d < bd) { bd = d; best = [cx, cz, d]; } }
     if (!best || this.onRoad(x, z)) return null; const d = best[2] || 1; return { x: best[0] + (x - best[0]) / d * (R + 0.2), z: best[1] + (z - best[1]) / d * (R + 0.2) };
   }
-  free(x, z, r = 0.6, mer) { return this.segDist(x, z, r) >= r && !this.inside(x, z) && (mer || !this.shore || z < this.shoreZ(x) - 1) && !this.riverHit(x, z); }
+  free(x, z, r = 0.6, mer) { return !(this.chantier && this.stade.dans(x, z, r)) && this.segDist(x, z, r) >= r && !this.inside(x, z) && (mer || !this.shore || z < this.shoreZ(x) - 1) && !this.riverHit(x, z); }
   freeNear(x, z, r = 0.8) { if (this.free(x, z, r)) return { x, z }; for (let d = 1.5; d < 60; d += 1.5) for (let k = 0; k < 10; k++) { const a = k * 0.628 + d, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; if (this.free(px, pz, r)) return { x: px, z: pz }; } return { x, z }; }
   // repousse un cercle hors des murs ; renvoie true s'il y a eu contact
   // les passants contournent les petits jardins ronds (l'arbre du joueur)
@@ -620,11 +624,11 @@ export class World {
     return this.freeNear(x, z, 0.8);
   }
   poi(name) { return this.pois[name] || this.pois.landmark; }
-  setNight(n) { for (const m of this.nightMats) m.emissiveIntensity = n * (this.q === 'low' ? 1.15 : 1.9); if (this.lampMat) this.lampMat.emissiveIntensity = n * 14; this.rue.nuit(n); if (this.poolMat) this.poolMat.opacity = n * 0.5; }
+  setNight(n) { for (const m of this.nightMats) m.emissiveIntensity = n * (this.q === 'low' ? 1.15 : 1.9); if (this.lampMat) this.lampMat.emissiveIntensity = n * 14; this.rue.nuit(n); this.stade.nuit(n); if (this.poolMat) this.poolMat.opacity = n * 0.5; }
   inGreen(x, z) { for (const b of this.greenBox) if (x > b[0] && x < b[1] && z > b[2] && z < b[3] && pip(b[4], x, z)) return true; return false; }
   lampsNear(x, z, n) { const out = []; for (const l of this.inst.lamp) { const d = (l[0] - x) ** 2 + (l[2] - z) ** 2; if (d < 4900) out.push([d, l[0] - 2 * Math.cos(l[3]), l[2] + 2 * Math.sin(l[3])]); } return out.sort((a, b) => a[0] - b[0]).slice(0, n); }
   update(dt, t) {
-    if (window.G && G.player) { const p = G.eye || G.player.pos; this.forest.update(p.x, p.z); this.rue.update(p.x, p.z, G.hold); this.eau.update(dt, p, G.cam); if (this.detail) this.detail.update(p.x, p.z, G.hold); }
+    if (window.G && G.player) { const p = G.eye || G.player.pos; this.forest.update(p.x, p.z); this.rue.update(p.x, p.z, G.hold); this.eau.update(dt, p, G.cam); this.stade.update(dt); if (this.detail) this.detail.update(p.x, p.z, G.hold); }
   }
   drawMap() {
     const e = this.ext, sc = 1.6, cv = document.createElement('canvas'); cv.width = Math.ceil((e.x1 - e.x0) / sc); cv.height = Math.ceil((e.z1 - e.z0) / sc);
@@ -637,7 +641,7 @@ export class World {
     g.fillStyle = '#9fc48a'; for (const w of this.data.green) poly(w, 0.1); for (const w of this.data.pitch) poly(w, 0.1);
     g.lineCap = 'round';
     for (const pass of [0, 1]) this.nodes.forEach((n, i) => { for (const ed of n.adj) { if (ed.to > i) continue; const m = this.nodes[ed.to]; g.strokeStyle = pass ? (ed.cls <= 2 ? '#fff' : '#f4f1ea') : '#8d8676'; g.lineWidth = Math.max(1.2, ed.w / sc) + (pass ? 0 : 1.4); g.beginPath(); g.moveTo(X(n.x), Z(n.z)); g.lineTo(X(m.x), Z(m.z)); g.stroke(); } });
-    g.fillStyle = '#b89f84'; for (const b of this.data.b) { g.beginPath(); for (let i = 2; i < b.length; i += 2) g[i > 2 ? 'lineTo' : 'moveTo'](X(b[i] / 10), Z(b[i + 1] / 10)); g.closePath(); g.fill(); }
+    this.stade.carte(g, X, Z); g.fillStyle = '#b89f84'; for (const b of this.data.b) { if (b === this.stade.bat) continue; g.beginPath(); for (let i = 2; i < b.length; i += 2) g[i > 2 ? 'lineTo' : 'moveTo'](X(b[i] / 10), Z(b[i + 1] / 10)); g.closePath(); g.fill(); }
     this.mapCanvas = cv; this.mapScale = sc;
   }
   dispose() {

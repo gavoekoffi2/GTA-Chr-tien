@@ -15,6 +15,7 @@ import { Crowd, makeMarker, makeItem } from './npc.js';
 import { Missions } from './missions.js';
 import { Economy, PRICE, fmt } from './economy.js';
 import { Activities, showBanner } from './activities.js';
+import { defi } from './defi.js';
 import { Jobs } from './jobs.js';
 import { Garage } from './garage.js';
 import { Route } from './route.js';
@@ -146,8 +147,16 @@ function placeScrolls() {
   for (let i = 0; i < 10; i++) { const a = rng() * 6.283, d = 80 + rng() * 620, p = w.roadPoint(ch.x + Math.cos(a) * d, ch.z + Math.sin(a) * d, 60, rng); const id = w.id + i; if (S.scrolls[id]) continue;
     const m = makeItem(0xfff0a8); m.position.set(p.x, w.groundY(p.x, p.z), p.z); G.scene.add(m); G.scrollItems.push({ mesh: m, x: p.x, z: p.z, id, verse: SCROLLS[(i + ci * 3) % SCROLLS.length] }); }
 }
+// derrière l'écran de chargement, jamais derrière un écran noir
+async function charge(f) { await ui.fade(true); progress(0.3, '…'); ui.show('loading'); await ui.fade(false); await f(); await ui.fade(true); ui.show('loading', false); ui.fade(false); }
+// reprendre sa partie ; après un défi joué ailleurs, on retrouve sa ville et sa place
+async function reprendre() {
+  if (S.started ? S.retour : S.city !== 'lome') await charge(() => { if (S.started) defi.rentre(); return enterCity(S.started ? S.city : 'lome', S.started ? 'saved' : 'new'); });
+  if (S.started) { save(); startPlay(); } else openCharsel(true);
+}
+const suite = { jeu: () => startPlay(), fin: async () => { await pulse.consent(); await reprendre(); } };
 async function travel(id) { if (G.voyage) return; G.voyage = true; try { await voyage(id); } finally { G.voyage = false; } }
-async function voyage(id) { if (G.act) G.act.stop(true); await ui.fade(true); ui.show('loading'); await enterCity(id, 'station'); ui.show('loading', false); save(); await ui.fade(false); ui.toast(`${x('welcome')} ${L(CITIES[id].name)} !`, true); }
+async function voyage(id) { if (G.act) G.act.stop(true); await charge(() => enterCity(id, 'station')); save(); ui.toast(`${x('welcome')} ${L(CITIES[id].name)} !`, true); }
 
 // ---------- Menus ----------
 function chooseMode() {
@@ -179,7 +188,7 @@ function pauseGame() {
 function resumeGame() { if (!G.paused) return; G.paused = false; ui.closeModal(); audio.resume(); G.input.clear(); clock.getDelta(); }
 document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
 function startPlay() { G.state = 'play'; ui.show('menu', false); ui.show('hud'); ui.show('touch', ui.touch); G.refreshHud(); G.input.clear(); audio.ctxState.menu = false; audio.stopOnce(); }
-function showMenu() { G.state = 'menu'; clearBubbles(); ui.refreshTexts(); ui.show('hud', false); ui.show('menu'); $('menu-foot').textContent = T('foot') + ' — ' + x('osm'); audio.ctxState.menu = true; pulse.texts(); if (pulse.on && pulse.started && pulse.due()) setTimeout(() => { if (G.state === 'menu' && !ui.busy) pulse.review(true); }, 900); }
+function showMenu() { G.state = 'menu'; clearBubbles(); ui.refreshTexts(); ui.show('hud', false); ui.show('menu'); $('menu-foot').textContent = T('foot') + ' — ' + x('osm'); defi.menu(suite); audio.ctxState.menu = true; pulse.texts(); if (pulse.on && pulse.started && pulse.due()) setTimeout(() => { if (G.state === 'menu' && !ui.busy) pulse.review(true); }, 900); }
 
 const clockText = () => { const h = G.tod * 24, H = h | 0, M = (h - H) * 60 | 0; return `${String(H).padStart(2, '0')}:${String(M).padStart(2, '0')}`; };
 function phoneHome() {
@@ -211,7 +220,7 @@ function phone(tab = -1) {
   } else if (tab === 6) {
     body += G.jobs ? G.jobs.phoneHTML() : '';
   } else if (tab === 5) {
-    body += `<p style="opacity:.8">${L(['Rends-toi aux grandes icônes dans la ville, ou appuie sur 📍 pour afficher l’itinéraire sur la mini-carte. Des imprévus ❗ arrivent aussi dans la rue : voleur, enfant perdu, panne…', 'Head to the big icons in the city, or press 📍 to show the route on the minimap. Surprises ❗ also happen in the street: a thief, a lost child, a breakdown…'])}</p><div class="list">` + G.act.list().map((r, i) => `<div class="item"><div class="gradeline"><div class="ic">${r.a.icon}</div><div style="flex:1"><b>${esc(L(r.a.name))}</b><small>${esc(L(r.a.desc))}</small><small>🏆 ${r.rec} · 🪙 ${esc(L(r.a.reward))} · ${r.d} m</small></div><button class="big" data-gps="${i}" style="padding:8px 12px">📍</button></div></div>`).join('') + `</div><p style="opacity:.7;font-size:13px">${L(['Bonnes actions accomplies', 'Good deeds done'])} : ${S.deeds || 0}</p>`;
+    body += `<p style="opacity:.8">${L(['Rends-toi aux grandes icônes dans la ville, ou appuie sur 📍 pour afficher l’itinéraire sur la mini-carte. Des imprévus ❗ arrivent aussi dans la rue : voleur, enfant perdu, panne…', 'Head to the big icons in the city, or press 📍 to show the route on the minimap. Surprises ❗ also happen in the street: a thief, a lost child, a breakdown…'])}</p>${defi.bilanHTML()}<div class="list">` + G.act.list().map((r, i) => `<div class="item"><div class="gradeline"><div class="ic">${r.a.icon}</div><div style="flex:1"><b>${esc(L(r.a.name))}</b><small>${esc(L(r.a.desc))}</small><small>🏆 ${r.rec} · 🪙 ${esc(L(r.a.reward))} · ${r.d} m</small></div>${defi.meilleur(r.a.id) ? `<button class="big" data-defi="${r.a.id}" style="padding:8px 12px" aria-label="${L(['Défier un ami', 'Challenge a friend'])}">📲</button>` : ''}<button class="big" data-gps="${i}" style="padding:8px 12px">📍</button></div></div>`).join('') + `</div><p style="opacity:.7;font-size:13px">${L(['Bonnes actions accomplies', 'Good deeds done'])} : ${S.deeds || 0}</p>`;
   } else if (tab === 3) {
     const mm2 = audio.musicMode();
     body += `<h3>${x('stations')}</h3><div class="opts">` + STATIONS.map((s, i) => `<button data-st="${i}" class="${audio.station === i ? 'sel' : ''}"><div class="station"><div class="ic">${s.icon}</div><div><b>${esc(L(s.name))}</b><br><small>${esc(L(s.desc))}${i === 4 && s.tracks.length ? ' · ' + s.tracks.length : ''}</small></div></div></button>`).join('') + `<button data-st="-1" class="${audio.station < 0 ? 'sel' : ''}"><div class="station"><div class="ic">🔇</div><div><b>${x('radioOff')}</b></div></div></button></div>`;
@@ -228,6 +237,7 @@ function phone(tab = -1) {
   const re = t => { ui.closeModal(); phone(t); };
   box.querySelectorAll('[data-t]').forEach(b => b.onclick = () => re(+b.dataset.t));
   box.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { S.mode = b.dataset.mode; save(); re(0); });
+  box.querySelectorAll('[data-defi]').forEach(b => b.onclick = () => { ui.closeModal(); defi.envoie(defi.meilleur(b.dataset.defi)); });
   box.querySelectorAll('[data-gps]').forEach(b => b.onclick = () => { const r = G.act.list()[+b.dataset.gps]; G.gpsTarget = { x: r.s.x, z: r.s.z, label: `${r.a.icon} ${L(r.a.name)}` }; ui.closeModal(); });
   box.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { audio.setStation(+b.dataset.st); re(3); });
   box.querySelectorAll('[data-mm]').forEach(b => b.onclick = () => { S.settings.music = b.dataset.mm; save(); re(3); });
@@ -337,6 +347,7 @@ const TIPS = [
   [380, ['📸 Mode photo : touche C, ou l’appli Photo. Retrouve les vrais lieux de Lomé et les animaux du quartier.', '📸 Photo mode: C key, or the Photo app. Find Lomé’s real places and the neighbourhood animals.']],
   [520, ['🧱 Des chantiers attendent tes dons ou tes bras : forage, aire de jeux, bibliothèque, cuisine solidaire.', '🧱 Projects await your gifts or your hands: borehole, playground, library, solidarity kitchen.']],
   [200, ['🎣 Sur la plage des pêcheurs, Komlan n’a rien pris depuis trois nuits. Suis l’icône 🎣 sur la carte.', '🎣 On the fishermen’s beach, Komlan has caught nothing for three nights. Follow the 🎣 icon on the map.'], () => G.world.id === 'lome' && !(S.mer && S.mer.libre)],
+  [700, ['📲 Réussis une activité, puis défie un ami : il joue la même épreuve, avec ton score à battre.', '📲 Complete an activity, then challenge a friend: they play the same one, with your score to beat.']],
 ];
 function story(dt) {
   G.playT += dt; const n = S.tips || 0; S.playT = (S.playT || 0) + dt; if (n < TIPS.length && S.playT > TIPS[n][0]) { S.tips = n + 1; if (!TIPS[n][2] || TIPS[n][2]()) ui.toast(L(TIPS[n][1]), true, 9000); }
@@ -400,17 +411,17 @@ function frame() {
 
 // ---------- Démarrage ----------
 async function boot() {
-  load(); if (params.get('lang')) S.lang = params.get('lang'); ui.init(); applyQuality(); audio.init(); $('loadtext').textContent = T('loading');
+  load(); if (['fr', 'en'].includes(params.get('lang'))) S.lang = params.get('lang'); const recu = defi.init(G); ui.init(); defi.charge(); applyQuality(); audio.init(); $('loadtext').textContent = T('loading');
   audio.onTrack = (text, gold) => { if (G.state === 'play') ui.toast(text, !!gold, gold ? 6000 : 3600); };
   addEventListener('pointerdown', () => audio.unlock(), { once: true }); addEventListener('keydown', () => audio.unlock(), { once: true });
   requestAnimationFrame(frame);
   try {
     progress(0.06); setVehicleQuality(Q); const T0 = ['moto', 'scooter', 'trike', 'sedan', 'hatch', 'suv', 'pickup', 'minibus', 'ambulance', 'bus', 'truck']; let nl = 0; const step = p => p.then(v => { progress(0.06 + 0.26 * ++nl / (T0.length + 4)); return v; });
     await Promise.all([step(loadPlants()), step(loadRue()), step(loadAnimations()), step(foule.load(G.scene, Q)), ...T0.map(t => step(loadVehicles([t])))]);
-    await enterCity(CITIES[S.city] ? S.city : 'lome', 'saved');
+    await enterCity(recu ? recu.c : CITIES[S.city] ? S.city : 'lome', 'saved');
   } catch (e) { console.error(e); $('loadtext').textContent = 'Erreur : ' + (e.message || e); return; }
   ui.show('loading', false); showMenu(); pulse.init(G); richVehicles();
-  $('btn-continue').onclick = async () => { audio.unlock(); audio.sfx('tap'); await pulse.consent(); ui.show('menu', false); if (!S.started) openCharsel(true); else startPlay(); };
+  $('btn-continue').onclick = async () => { audio.unlock(); audio.sfx('tap'); await pulse.consent(); ui.show('menu', false); await reprendre(); };
   $('btn-new').onclick = async () => { const r = await ui.modal(`<p>${x('confirmNew')}</p>`, [x('no'), x('yes')]); if (r === 1) { await pulse.consent(); reset(); S.started = false; ui.show('menu', false); ui.show('loading'); if (G.player.vehicle) G.player.exit(); G.player.ch.dispose(); G.player.ch = null; await enterCity('lome', 'new'); ui.show('loading', false); openCharsel(true); } };
   $('btn-lang').onclick = () => { S.lang = S.lang === 'fr' ? 'en' : 'fr'; save(); showMenu(); };
   $('minimap').onclick = () => { if (G.state === 'play' && !ui.busy) G.map.open(); }; $('cineskip').onclick = () => G.cinema.skip();

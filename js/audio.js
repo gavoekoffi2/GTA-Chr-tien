@@ -1,5 +1,6 @@
 // Sons du jeu : stations de radio (comme dans les jeux en monde ouvert), ambiance de la ville, moteur, klaxon.
 import { S, L, save } from './state.js';
+import { sonsDuStade } from './tribune.js';
 
 const KM = 'Kevin MacLeod', OH = 'Open Hymnal';
 export const STATIONS = [
@@ -25,7 +26,7 @@ const PRAISE = [
 export const CREDITS = 'Musique : Kevin MacLeod (incompetech.com), licence Creative Commons Attribution 4.0 — cantiques : Open Hymnal Project (domaine public).';
 
 import { Moteur } from './moteur.js';
-let ctx = null, master = null, noiseBuf = null;
+let ctx = null, master = null, noiseBuf = null, tri = null, voixT = null;
 const env = { hum: null, waves: null };
 // Klaxons du garage. Airs du domaine public ; [note MIDI, durée en temps]
 export const HORNS = [
@@ -118,6 +119,18 @@ export const audio = {
   sterne(vol = 0.03) { if (!ctx || !this.enabled()) return; const n = 1 + Math.random() * 3 | 0, f = 3300 + Math.random() * 700; for (let i = 0; i < n; i++) { const t = ctx.currentTime + i * 0.17, o = ctx.createOscillator(), m = ctx.createOscillator(), mg = ctx.createGain(), g = ctx.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 0.7, t + 0.13); m.frequency.value = 74; mg.gain.value = f * 0.09; m.connect(mg).connect(o.frequency); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15); o.connect(g).connect(master); o.start(t); m.start(t); o.stop(t + 0.18); m.stop(t + 0.18); } },
   // la conque des pêcheurs : un long appel grave qui monte
   conque() { if (!ctx || !this.enabled()) return; const t = ctx.currentTime, lp = ctx.createBiquadFilter(), g = ctx.createGain(); if (t < (this.hornEnd || 0)) return; this.hornEnd = t + 1.5; lp.type = 'lowpass'; lp.frequency.setValueAtTime(320, t); lp.frequency.linearRampToValueAtTime(1100, t + 0.35); lp.frequency.linearRampToValueAtTime(700, t + 1.4); lp.Q.value = 2; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.16, t + 0.12); g.gain.setValueAtTime(0.16, t + 1.05); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.5); for (const k of [1, 1.004, 2.01]) { const o = ctx.createOscillator(), q = ctx.createGain(); q.gain.value = k > 2 ? 0.2 : 0.5; o.type = 'sawtooth'; o.frequency.setValueAtTime(170 * k, t); o.frequency.linearRampToValueAtTime(203 * k, t + 0.2); o.frequency.linearRampToValueAtTime(196 * k, t + 1.4); o.connect(q).connect(lp); o.start(t); o.stop(t + 1.55); } lp.connect(g).connect(master); },
+  // ---------- le stade ----------
+  sifflet(d = 0.5, t0 = 0, vol = 0.1) { if (!ctx || !this.enabled()) return; const t = ctx.currentTime + t0, g = ctx.createGain(), am = ctx.createGain(), tr = ctx.createOscillator(), tg = ctx.createGain(); tr.frequency.value = 33; tg.gain.value = 0.42; am.gain.value = 0.58; tr.connect(tg).connect(am.gain); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.02); g.gain.setValueAtTime(vol, t + d - 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + d); for (const [f, a] of [[2310, 0.7], [2462, 0.55], [4640, 0.12]]) { const o = ctx.createOscillator(), q = ctx.createGain(); q.gain.value = a; o.type = 'triangle'; o.frequency.setValueAtTime(f * 0.92, t); o.frequency.linearRampToValueAtTime(f, t + 0.04); o.connect(q).connect(am); o.start(t); o.stop(t + d + 0.02); } am.connect(g).connect(master); tr.start(t); tr.stop(t + d + 0.02); this.noise(t0, d, vol * 0.6, 3200, 2800, 'bandpass'); },
+  frappe(k = 1) { if (!ctx || !this.enabled()) return; const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(195, t); o.frequency.exponentialRampToValueAtTime(54, t + 0.09); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.62 * k, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.17); o.connect(g).connect(master); o.start(t); o.stop(t + 0.2); this.noise(0, 0.07, 0.8 * k, 3400, 500, 'bandpass'); },
+  poteau() { if (!ctx || !this.enabled()) return; this.frappe(0.5); const t = ctx.currentTime; for (const [f, a, d] of [[398, 0.2, 0.7], [1046, 0.13, 0.5], [1882, 0.07, 0.32], [2970, 0.04, 0.2]]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f; g.gain.setValueAtTime(a, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(g).connect(master); o.start(t); o.stop(t + d + 0.02); } },
+  filet() { this.noise(0, 0.4, 0.55, 3600, 900, 'bandpass'); this.noise(0.05, 0.3, 0.2, 6000, 2600, 'highpass'); },
+  // les tribunes : m = on parle, a = on applaudit, t = tambours (0 à 1) ; null = on s'éloigne. Les voix sont calculées une seule fois.
+  async tribunes(o) {
+    if (!ctx || ctx.state !== 'running') return; if (!o) { const T = tri; tri = null; if (T) for (const k in T) { T[k].g.gain.setTargetAtTime(0, ctx.currentTime, 0.4); T[k].s.stop(ctx.currentTime + 2.4); } return; }
+    if (!voixT) voixT = sonsDuStade(ctx); const B = await voixT; if (!tri) { tri = {}; for (const k of ['m', 'a', 't']) { const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = B[k]; s.loop = true; g.gain.value = 0; s.connect(g).connect(master); s.start(0, Math.random() * B[k].duration); tri[k] = { s, g }; } }
+    for (const k in o) if (tri[k]) tri[k].g.gain.setTargetAtTime(this.enabled() ? o[k] * { m: 0.34, a: 0.3, t: 0.42 }[k] : 0, ctx.currentTime, 0.3);
+  },
+  async clameur(k = 1, id = 'but') { if (!ctx || !this.enabled() || !voixT) return; const B = await voixT, s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = B[id]; s.playbackRate.value = 0.96 + Math.random() * 0.08; g.gain.value = k * (id === 'but' ? 0.62 : 0.42); s.connect(g).connect(master); s.start(); },
   // l'animateur parle par-dessus la musique (voix françaises enregistrées)
   host(id) { if (S.lang !== 'fr' || !this.enabled() || this.ctxState.busy) return; const n = HOSTS[id]; if (!n) return; const a = new Audio(`assets/voice/r_${id}_${1 + Math.random() * n | 0}.mp3`); a.volume = Math.min(1, this.vol * 1.5 + 0.1); this.duck = true; a.onended = a.onerror = () => { this.duck = false; }; a.play().catch(() => { this.duck = false; }); },
   // trompe à air : deux anches un peu désaccordées, attaque franche

@@ -12,9 +12,11 @@ import { pulse } from './pulse.js';
 import { rng32 } from './world.js';
 import { buildCar, buildMoto } from './cars.js';
 import { temps } from './fruits.js';
+import { Tirs } from './tirs.js';
+import { defi, trace, detrace } from './defi.js';
 
 export const STOP = { stop: true };
-const D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const tm = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const T = {
   start: ['Commencer', 'Start'], later: ['Plus tard', 'Later'], best: ['Record', 'Best'], reward: ['Gain', 'Reward'], none: ['aucun', 'none'],
@@ -53,10 +55,10 @@ showBanner.cache = () => { if (banner) banner.classList.remove('show'); clearTim
 // ---------- surcouche des mini-jeux ----------
 function overlay() { const el = document.createElement('div'); el.id = 'mini'; el.innerHTML = '<canvas></canvas><div class="mini-top"></div>'; document.body.appendChild(el); const cv = el.querySelector('canvas'); const fit = () => { cv.width = innerWidth * Math.min(2, devicePixelRatio || 1); cv.height = innerHeight * Math.min(2, devicePixelRatio || 1); }; fit(); addEventListener('resize', fit); return { el, cv, g: cv.getContext('2d'), top: el.querySelector('.mini-top'), close() { removeEventListener('resize', fit); el.remove(); } }; }
 
-const ACTS = [
+export const ACTS = [
   { id: 'race', at: 'landmark', icon: '🏁', color: '#2f7fd6', name: ['Course de moto', 'Motorbike race'], desc: ['Traverse la ville d’un point de contrôle à l’autre avant la fin du chrono. Prudence avec les piétons !', 'Ride through the city from checkpoint to checkpoint before the clock runs out. Mind the pedestrians!'], rec: 'time', reward: ['jusqu’à 1 500 F', 'up to 1,500 F'] },
   { id: 'ambulance', at: 'hospital', icon: '🚑', color: '#c62828', name: ['Ambulancier', 'Paramedic'], desc: ['Prends l’ambulance et ramène 3 blessés à l’hôpital le plus vite possible. « J’étais malade, et vous m’avez visité. »', 'Take the ambulance and bring 3 injured people to the hospital as fast as you can. "I was sick, and ye visited me."'], rec: 'count', reward: ['500 F par patient', '500 F per patient'] },
-  { id: 'penalty', at: 'stadium', icon: '⚽', color: '#1d7a46', name: ['Tirs au but', 'Penalty shoot-out'], desc: ['5 tirs face au gardien. Vise bien et appuie au bon moment !', '5 shots against the keeper. Aim well and press at the right moment!'], rec: 'score', reward: ['100 F par but', '100 F per goal'] },
+  { id: 'penalty', at: 'stadium', icon: '⚽', color: '#1d7a46', name: ['Tirs au but', 'Penalty shoot-out'], desc: ['5 tirs face au gardien, devant tout le stade. Reste appuyé pour viser, relâche au bon moment… et feinte : il lit ton regard !', '5 shots against the keeper, in front of the whole stadium. Hold to aim, release at the right moment… and fake him out: he reads your eyes!'], rec: 'pts', reward: ['100 F par but, 50 F par cible dorée', '100 F per goal, 50 F per golden ring'] },
   { id: 'choir', at: 'church', icon: '🎵', color: '#8a3d7a', name: ['Chorale de l’église', 'Church choir'], desc: ['Chante avec la chorale : appuie sur les notes au bon moment (D F J K ou touche l’écran).', 'Sing with the choir: hit the notes on time (D F J K or tap the screen).'], rec: 'score', reward: ['Foi + argent', 'Faith + money'] },
   { id: 'quiz', at: 'school', icon: '📖', color: '#d98a00', name: ['Quiz éclair', 'Lightning quiz'], desc: ['8 versets, 12 secondes chacun : retrouve la bonne référence biblique.', '8 verses, 12 seconds each: find the right Bible reference.'], rec: 'score', reward: ['Sagesse + 60 F par réponse', 'Wisdom + 60 F per answer'] },
   { id: 'clean', at: 'park', icon: '🧹', color: '#0d6f73', name: ['Grand nettoyage', 'Big clean-up'], desc: ['Ramasse 12 déchets dans le quartier en 2 min 30. « La terre appartient à l’Éternel. »', 'Pick up 12 pieces of rubbish in 2 min 30. "The earth is the LORD’s."'], rec: 'time', reward: ['600 F', '600 F'] },
@@ -71,9 +73,9 @@ const LYRICS = [
 
 // fantôme : ton meilleur passage du jour, translucide et doré
 class Fantome {
-  constructor(G, v, o) { this.G = G; this.d = o.d; const b = (v.isMoto ? buildMoto : buildCar)(...(v.isMoto ? [0xf5c542, {}, v.type] : [v.type, 0xf5c542, {}])); this.b = b; const m = this.m = new THREE.MeshBasicMaterial({ color: 0xffc64a, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false }); b.group.traverse(q => { if (q.isMesh) { q.material = m; q.castShadow = q.receiveShadow = false; q.layers.set(1); } }); G.scene.add(b.group); }
-  va(t) { const d = this.d, n = d.length / 3, u = Math.min(n - 1.001, t / 0.2), i = Math.max(0, u | 0) * 3, k = u - (u | 0), g = this.b.group; if (n < 2) return; const x = (d[i] + (d[i + 3] - d[i]) * k) / 8, z = (d[i + 1] + (d[i + 4] - d[i + 1]) * k) / 8; g.position.set(x, this.G.world.groundY(x, z), z); g.rotation.y = (d[i + 2] + (d[i + 5] - d[i + 2]) * k) / 100; }
-  dispose() { this.G.scene.remove(this.b.group); this.b.free(); this.m.dispose(); }
+  constructor(G, v, o) { this.G = G; this.d = o.d; const b = (v.isMoto ? buildMoto : buildCar)(...(v.isMoto ? [0xf5c542, {}, v.type] : [v.type, 0xf5c542, {}])); this.b = b; const m = this.m = new THREE.MeshBasicMaterial({ color: 0xffc64a, transparent: true, opacity: 0.4, depthWrite: false, fog: false }); m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFn,vFp;').replace('#include <project_vertex>', '#include <project_vertex>\n vFn=normalMatrix*normal; vFp=-mvPosition.xyz;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFn,vFp;').replace('#include <opaque_fragment>', 'float zf=pow(1.-abs(dot(normalize(vFn),normalize(vFp))),2.); outgoingLight=mix(vec3(1.,.55,.08),vec3(2.4,1.7,.7),zf); diffuseColor.a=mix(.2,.85,zf);\n#include <opaque_fragment>'); }; b.group.traverse(q => { if (q.isMesh) { q.material = m; q.castShadow = q.receiveShadow = false; q.layers.set(1); } }); G.scene.add(b.group); if (o.nom) { const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d'); g.font = '700 38px "Barlow Condensed",Arial,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 7; g.strokeStyle = 'rgba(0,0,0,.65)'; g.strokeText('✨ ' + o.nom, 128, 34); g.fillStyle = '#ffd76a'; g.fillText('✨ ' + o.nom, 128, 34); const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; const s = this.s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, fog: false, transparent: true, depthWrite: false, toneMapped: false })); s.scale.set(3.4, 0.85, 1); s.position.y = v.isMoto ? 2.5 : 2.6; s.layers.set(1); s.renderOrder = 10; b.group.add(s); } }
+  va(t) { const d = this.d, n = d.length / 3, u = Math.min(n - 1.001, t / 0.2), i = Math.max(0, u | 0) * 3, k = u - (u | 0), g = this.b.group; if (n < 2) return; const x = (d[i] + (d[i + 3] - d[i]) * k) / 8, z = (d[i + 1] + (d[i + 4] - d[i + 1]) * k) / 8; g.position.set(x, this.G.world.groundY(x, z), z); g.rotation.y = (d[i + 2] + (d[i + 5] - d[i + 2]) * k) / 100; if (this.s) { const e = clamp(this.G.cam.position.distanceTo(g.position) * 0.2, 2.6, 16); this.s.scale.set(e, e / 4, 1); this.s.position.y = 2.2 + e * 0.13; } }
+  dispose() { this.G.scene.remove(this.b.group); if (this.s) { this.b.group.remove(this.s); this.s.material.map.dispose(); this.s.material.dispose(); } this.b.free(); this.m.dispose(); }
 }
 
 export class Activities {
@@ -81,7 +83,7 @@ export class Activities {
   get world() { return this.G.world; }
 
   setup() {
-    const w = this.world, G = this.G; S.records = S.records || {};
+    const w = this.world, G = this.G; S.records = S.records || {}; if (S.records.penalty <= 5) S.records.penalty *= 100;
     for (const a of ACTS.concat(Activities.EPICS || [])) {
       const p = w.pois[a.at]; if (!p || (a.city && a.city !== w.id)) continue; let f = a.pos ? a.pos(w) : null; if (!f) for (const al of [16, 30, 4, 46, 60]) { const s = w.roadside(p.x + (al > 40 ? 40 : 0), p.z, al, -2.2); f = w.freeNear(s.x, s.z, 0.8); if (!this.spots.some(q => D(q, f) < 8)) break; }
       const mk = makeMarker(new THREE.Color(a.color).getHex()); mk.position.set(f.x, 0, f.z); const ic = makeIcon(a.icon, a.color); ic.position.y = 5.4; mk.add(ic); G.scene.add(mk);
@@ -97,7 +99,7 @@ export class Activities {
   stop(silent) { if (!this.active) return; this.stopping = true; this.silent = silent; if (this.G.mer) this.G.mer.annule(); const w = this.waiters; this.waiters = []; for (const x of w) x.rej(STOP); }
 
   record(id, val, lowerBetter) { const r = S.records[id]; if (r === undefined || (lowerBetter ? val < r : val > r)) { S.records[id] = val; return true; } return false; }
-  recText(a) { const r = S.records[a.id]; if (r === undefined) return t('none'); return a.rec === 'time' ? tm(r) : a.rec === 'kg' ? r + ' kg' : String(r); }
+  recText(a) { const r = S.records[a.id]; if (r === undefined) return t('none'); return a.rec === 'time' ? tm(r) : a.rec === 'kg' ? r + ' kg' : a.rec === 'pts' ? `${r} pts` : String(r); }
 
   async open(spot) {
     const a = spot.a, G = this.G, lk = a.lock && a.lock(G); if (lk) { await ui.modal(`<div class="badge" style="font-size:54px">${a.icon}</div><h2>${esc(L(a.name))}</h2><p>${esc(L(a.desc))}</p><p style="color:#f5c542">🔒 ${esc(L(lk))}</p>`, [t('later')]); return; }
@@ -105,15 +107,15 @@ export class Activities {
     if (k !== 0 || this.active || G.missions.active) return;
     G.eco.endJob(true); this.run(a, spot);
   }
-  async run(a, spot) {
-    if (this.active) return; const G = this.G; this.active = { a, spot, cleanup: [] }; this.stopping = false; this.timer = 0; this.objective = ''; for (const s of this.spots) s.mk.visible = false;
+  async run(a, spot, o = {}) { // o.defi : l'épreuve d'un ami, à rejouer à l'identique grâce à sa graine
+    if (this.active) return; const G = this.G, d = o.defi || null, graine = d ? d.g : Math.random() * 2147483647 | 0, A = this.active = { a, spot, cleanup: [], defi: d, graine, rng: rng32(graine), temps: d ? s => s : temps }; defi.cache(); this.stopping = false; this.timer = 0; this.objective = ''; for (const s of this.spots) s.mk.visible = false;
     let res = null;
-    try { res = await this['act_' + a.id](this.active); } catch (e) { if (e !== STOP) { console.error(e); ui.toast('Erreur : ' + (e.message || e)); } }
+    try { res = await this['act_' + a.id](A); } catch (e) { if (e !== STOP) { console.error(e); ui.toast('Erreur : ' + (e.message || e)); } }
     for (const f of this.active.cleanup.reverse()) { try { f(); } catch (e) { /* ignore */ } }
     this.active = null; this.waiters = []; this.targets = []; this.timer = 0; this.objective = ''; this.stopping = false; for (const s of this.spots) s.mk.visible = true; G.input.clear();
     if (res && !this.silent) { if (res.ok) { if (res.money) G.eco.earn(res.money); G.reward(res.stats || {}); if (G.arbre) G.arbre.seve('a_' + a.id); audio.sfx('win'); showBanner(t('success'), `${res.text || ''}${res.money ? '  ·  +' + fmt(res.money) : ''}${res.rec ? '  ·  ' + t('newRec') : ''}`); } else { audio.sfx('deny'); showBanner(t('fail'), res.text || '', false); } save(); }
-    if (!this.silent && res && res.ok !== undefined) pulse.mission('a:' + a.id, a.name[0], res.ok);
-    this.silent = false;
+    if (!this.silent && res && res.ok !== undefined && !d) { pulse.mission('a:' + a.id, a.name[0], res.ok); defi.apres(a, A, res); }
+    this.silent = false; return res;
   }
   // véhicule prêté pour l'activité
   lend(type, color, x, z, h, o) {
@@ -129,120 +131,89 @@ export class Activities {
   // ---------- 🏁 course de moto ----------
   async act_race(A) {
     const G = this.G, w = this.world, pl = G.player, gr = G.garage.ensure(), C = G.garage.cars, mine = Object.keys(gr.v).filter(k => !['trike', 'truck', 'bus', 'minibus'].includes(k)); let v;
-    if (mine.length) { let k = mine[0]; if (mine.length > 1) { const L3 = mine.slice(0, 4), q = await ui.choose(L(['Commissaire de course', 'Race marshal']), L(['Le même parcours pour toute la ville aujourd’hui. Avec quoi cours-tu ?', 'The same route for the whole city today. What will you race with?']), L3.map(m => `${C[m].n}`)); k = L3[q] || k; } gr[C[k].two ? 'two' : 'four'] = k; v = G.spawnOwn(C[k].two ? 'moto' : 'sedan'); v.fuel = Math.max(v.fuel, v.tank * 0.5); } else { const s = w.roadside(A.spot.x, A.spot.z, 6); v = this.lend('moto', 0x2f7fd6, s.x, s.z, s.h); }
+    if (A.defi) { const s = w.roadside(A.spot.x, A.spot.z, 6), q = A.defi.h; v = this.lend(q.type, 0x2f7fd6, s.x, s.z, s.h); G.garage.tune(v, q, q.eng); } // le même véhicule que l'ami, avec les mêmes réglages
+    else if (mine.length) { let k = mine[0]; if (mine.length > 1) { const L3 = mine.slice(0, 4), q = await ui.choose(L(['Commissaire de course', 'Race marshal']), L(['Le même parcours pour toute la ville aujourd’hui. Avec quoi cours-tu ?', 'The same route for the whole city today. What will you race with?']), L3.map(m => `${C[m].n}`)); k = L3[q] || k; } gr[C[k].two ? 'two' : 'four'] = k; v = G.spawnOwn(C[k].two ? 'moto' : 'sedan'); v.fuel = Math.max(v.fuel, v.tank * 0.5); } else { const s = w.roadside(A.spot.x, A.spot.z, 6); v = this.lend('moto', 0x2f7fd6, s.x, s.z, s.h); }
     if (pl.vehicle) pl.exit(); pl.enter(v);
-    const a0 = w.nearestMain(v.pos.x, v.pos.z), cand = w.nodesNear(v.pos.x, v.pos.z, 1100).filter(i => w.comp[i] === w.mainComp && D(w.nodes[i], v.pos) > 650);
-    const dn = new Date(), jour = dn.getFullYear() * 372 + dn.getMonth() * 31 + dn.getDate(), al = rng32(jour * 7 + w.id.length * 131 + w.id.charCodeAt(0)); cand.sort((a, b) => a - b); let path = null; for (let k = 0; k < 14 && !path; k++) { const b = cand[al() * cand.length | 0]; path = b !== undefined ? w.findPath(a0, b) : null; }
+    const P0 = w.pois[A.a.at], a0 = w.nearestMain(P0.x, P0.z), cand = w.nodesNear(P0.x, P0.z, 1100).filter(i => w.comp[i] === w.mainComp && D(w.nodes[i], P0) > 650); // le départ ne dépend que de la ville : tout le monde court le même parcours
+    const dn = new Date(), jour = A.defi ? A.graine : dn.getFullYear() * 372 + dn.getMonth() * 31 + dn.getDate(), al = rng32(jour * 7 + w.id.length * 131 + w.id.charCodeAt(0)); cand.sort((a, b) => a - b); A.graine = jour; let path = null; for (let k = 0; k < 14 && !path; k++) { const b = cand[al() * cand.length | 0]; path = b !== undefined ? w.findPath(a0, b) : null; }
     if (!path) return { ok: false, text: '…' };
     const cps = []; let acc = 0; for (let i = 1; i < path.length; i++) { acc += D(w.nodes[path[i]], w.nodes[path[i - 1]]); if (acc > 140 || i === path.length - 1) { cps.push(w.nodes[path[i]]); acc = 0; } }
-    const len = w.pathLength(path), lim = len / (v.model.v * 0.46) + 24, or = Math.round(lim * 0.66), ar = Math.round(lim * 0.82), limit = Math.round(temps(lim)), cle = `${w.id}${jour}${v.type}`;
-    const old = S.ghost && S.ghost.k === cle ? S.ghost : null, fant = old ? new Fantome(G, v, old) : null, film = []; if (fant) this.active.cleanup.push(() => fant.dispose());
-    showBanner(L(['Rallye du jour', 'Rally of the day']), `🥇 ${tm(or)}   🥈 ${tm(ar)}   🥉 ${tm(limit)}${old ? `   👻 ${tm(old.t)}` : ''}`, false, 3400); await this.sleep(1.6);
+    const len = w.pathLength(path), lim = len / (v.model.v * 0.46) + 24, or = Math.round(lim * 0.66), ar = Math.round(lim * 0.82), limit = Math.round(A.temps(lim)), cle = `${w.id}${jour}${v.type}`;
+    const ami = A.defi, old = ami ? { t: ami.v / 10, d: ami.t ? detrace(ami.t, w.nodes[a0]) : [], nom: ami.nom } : S.ghost && S.ghost.k === cle ? S.ghost : null, fant = old && old.d.length > 8 ? new Fantome(G, v, old) : null, film = []; if (fant) { A.fant = fant; A.cleanup.push(() => fant.dispose()); }
+    showBanner(ami ? L([`Le parcours de ${ami.nom}`, `${ami.nom}’s route`]) : L(['Rallye du jour', 'Rally of the day']), ami ? `⚔ ${ami.nom} : ${defi.score('race', ami.v)}` : `🥇 ${tm(or)}   🥈 ${tm(ar)}   🥉 ${tm(limit)}${old ? `   ✨ ${tm(old.t)}` : ''}`, false, 3400); await this.sleep(1.6);
     this.objective = L(['Prépare-toi…', 'Get ready…']); await this.countdown();
     let left = limit, i = 0, el = 0; const ring = this.mark(makeMarker(0x5fb7f0)); ring.scale.set(3, 1, 3); const nxt = this.mark(makeMarker(0x5fb7f0, false)); nxt.scale.setScalar(2);
     const show = () => { ring.position.set(cps[i].x, 0, cps[i].z); const n2 = cps[i + 1]; nxt.visible = !!n2; if (n2) nxt.position.set(n2.x, 0, n2.z); this.targets = [cps[i]]; };
     show();
     const ok = await this.until(dt => {
-      left -= dt; el += dt; this.timer = left; this.objective = `${L(['Point de contrôle', 'Checkpoint'])} ${i + 1}/${cps.length} · ${el <= or ? '🥇' : el <= ar ? '🥈' : '🥉'}`; if (el >= film.length / 3 * 0.2) film.push(Math.round(v.pos.x * 8), Math.round(v.pos.z * 8), Math.round(v.heading * 100)); if (fant) fant.va(el);
+      left -= dt; el += dt; this.timer = left; this.objective = `${L(['Point de contrôle', 'Checkpoint'])} ${i + 1}/${cps.length} · ${ami ? `⚔ ${ami.nom} ${tm(ami.v / 10)}` : el <= or ? '🥇' : el <= ar ? '🥈' : '🥉'}`; if (el >= film.length / 3 * 0.2) film.push(Math.round(v.pos.x * 8), Math.round(v.pos.z * 8), Math.round(v.heading * 100)); if (fant) fant.va(el);
       if (!this.inVeh(v)) this.objective = L(['Remonte sur la moto ! (F)', 'Get back on the bike! (F)']);
       if (left <= 0) return 'fail';
       if (this.inVeh(v) && D(pl.pos, cps[i]) < 9) { i++; audio.sfx('pick'); if (i >= cps.length) return 'win'; show(); }
       return false;
     });
     if (ok === 'fail') return { ok: false, text: t('timeUp') };
-    const med = el <= or ? 2 : el <= ar ? 1 : 0, money = [600, 1100, 1800][med], rec = !old || el < old.t; if (rec) S.ghost = { k: cle, t: Math.round(el * 10) / 10, d: film }; S.records.race = Math.min(S.records.race || 1e9, Math.round(el)); if (G.daily) { G.daily.track('race', 1); if (med === 2) G.daily.trophy('gold'); }
-    return { ok: true, money, stats: { wisdom: 2 + med }, rec, text: `${['🥉', '🥈', '🥇'][med]} ${tm(el)}${old && !rec ? `  (👻 ${tm(old.t)})` : ''}` };
+    const val = Math.round(el * 10), reg = v.regl || [0, 0, 0, 0], h = v.type + reg.join(''), t_ = trace(film, w.nodes[a0]), med = el <= or ? 2 : el <= ar ? 1 : 0, money = [600, 1100, 1800][med], rec = ami ? el < (S.records.race || 1e9) : !old || el < old.t; if (rec && !ami) S.ghost = { k: cle, t: Math.round(el * 10) / 10, d: film }; S.records.race = Math.min(S.records.race || 1e9, Math.round(el)); if (G.daily) { G.daily.track('race', 1); if (med === 2) G.daily.trophy('gold'); }
+    return { ok: true, money, stats: { wisdom: 2 + med }, rec, val, h, t: t_, text: `${['🥉', '🥈', '🥇'][med]} ${defi.score('race', val)}${old && !rec && !ami ? `  (⏱ ${tm(old.t)})` : ''}` };
   }
 
   // ---------- 🚑 ambulancier ----------
   async act_ambulance(A) {
     const G = this.G, w = this.world, pl = G.player, hp = w.poi('hospital'), s = w.roadside(A.spot.x, A.spot.z, 7);
     const v = this.lend('ambulance', 0xf4f4f2, s.x, s.z, s.h, {});
-    if (pl.vehicle) pl.exit(); pl.enter(v); let saved = 0, t0 = 0;
+    if (pl.vehicle) pl.exit(); pl.enter(v); let saved = 0, t0 = 0, points = 0;
     for (let n = 0; n < 3; n++) {
-      const a = Math.random() * 6.283, p = w.roadPoint(hp.x + Math.cos(a) * 320, hp.z + Math.sin(a) * 320, 90), who = ['ouvrier', 'kodjo', 'ama', 'esi', 'edem'][Math.random() * 5 | 0];
+      const al = rng32(A.graine + n * 7919), a = al() * 6.283, who = ['ouvrier', 'kodjo', 'ama', 'esi', 'edem'][al() * 5 | 0], p = w.roadPoint(hp.x + Math.cos(a) * 320, hp.z + Math.sin(a) * 320, 90, al);
       const pat = await this.npc(who, p.x, p.z, 'crouch_idle', ['Blessé', 'Injured person']); const mk = this.mark(makeMarker(0xc62828)); mk.position.set(pat.x, 0, pat.z);
-      let left = temps(140); this.targets = [pat]; showBanner(`🚑 ${L(['Urgence', 'Emergency'])} ${n + 1}/3`, L(['Un blessé t’attend !', 'An injured person needs you!']), false, 2200);
-      const got = await this.until(dt => { left -= dt; this.timer = left; this.objective = L(['Va chercher le blessé', 'Pick up the injured person']); if (left <= 0) return 'late'; if (this.inVeh(v) && D(pl.pos, pat) < 9 && Math.abs(v.speed) < 2) return 'ok'; if (!this.inVeh(v)) this.objective = L(['Remonte dans l’ambulance ! (F)', 'Get back in the ambulance! (F)']); return false; });
+      let left = A.temps(140), use = 0; this.targets = [pat]; showBanner(`🚑 ${L(['Urgence', 'Emergency'])} ${n + 1}/3`, L(['Un blessé t’attend !', 'An injured person needs you!']), false, 2200);
+      const got = await this.until(dt => { left -= dt; use += dt; this.timer = left; this.objective = L(['Va chercher le blessé', 'Pick up the injured person']) + (A.defi ? ` · ⚔ ${A.defi.nom} ${A.defi.v} / ${points}` : ''); if (left <= 0) return 'late'; if (this.inVeh(v) && D(pl.pos, pat) < 9 && Math.abs(v.speed) < 2) return 'ok'; if (!this.inVeh(v)) this.objective = L(['Remonte dans l’ambulance ! (F)', 'Get back in the ambulance! (F)']); return false; });
       this.G.scene.remove(mk); this.G.crowd.removeStatic(pat);
       if (got === 'late') { ui.toast(L(['Une autre ambulance s’en est chargée…', 'Another ambulance took care of it…'])); continue; }
       ui.toast(L(['Le blessé est à bord. Vite, à l’hôpital !', 'The patient is on board. Quick, to the hospital!']), true); this.targets = [hp];
-      const back = await this.until(dt => { left -= dt; this.timer = left; t0 += dt; this.objective = L(['Conduis le blessé à l’hôpital', 'Drive the patient to the hospital']); if (left <= 0) return 'late'; if (this.inVeh(v) && D(pl.pos, hp) < 14 && Math.abs(v.speed) < 2.5) return 'ok'; return false; });
-      if (back === 'ok') { saved++; G.eco.earn(500); G.reward({ love: 3 }); ui.toast(L(['Patient sauvé ! +500 F', 'Patient saved! +500 F']), true); } else ui.toast(L(['Le patient a été transféré par hélicoptère…', 'The patient was airlifted instead…']));
+      const back = await this.until(dt => { left -= dt; use += dt; this.timer = left; t0 += dt; this.objective = L(['Conduis le blessé à l’hôpital', 'Drive the patient to the hospital']); if (left <= 0) return 'late'; if (this.inVeh(v) && D(pl.pos, hp) < 14 && Math.abs(v.speed) < 2.5) return 'ok'; return false; });
+      if (back === 'ok') { saved++; points += 300 + Math.max(0, Math.round(140 - use)); G.eco.earn(500); G.reward({ love: 3 }); ui.toast(L(['Patient sauvé ! +500 F', 'Patient saved! +500 F']), true); } else ui.toast(L(['Le patient a été transféré par hélicoptère…', 'The patient was airlifted instead…']));
     }
     const rec = this.record('ambulance', saved, false);
-    return saved ? { ok: true, money: saved === 3 ? 500 : 0, stats: { love: 2 }, rec, text: `${saved}/3 ${L(['patients sauvés', 'patients saved'])}` } : { ok: false, text: L(['Aucun patient sauvé', 'No patient saved']) };
+    return saved ? { ok: true, money: saved === 3 ? 500 : 0, stats: { love: 2 }, rec, val: points, text: `${saved}/3 ${L(['patients sauvés', 'patients saved'])}  ·  ${points} points` } : { ok: false, text: L(['Aucun patient sauvé', 'No patient saved']) };
   }
 
   // ---------- 🧹 grand nettoyage ----------
   async act_clean(A) {
     const G = this.G, w = this.world, pl = G.player, items = [];
     if (pl.vehicle) pl.exit();
-    for (let i = 0; i < 12; i++) { const a = Math.random() * 6.283, d = 25 + Math.random() * 120, p = w.roadPoint(A.spot.x + Math.cos(a) * d, A.spot.z + Math.sin(a) * d, 30), m = this.mark(makeItem(0x8f8f80)); m.scale.setScalar(0.8); m.position.set(p.x, w.groundY(p.x, p.z), p.z); items.push({ m, x: p.x, z: p.z }); }
-    await this.countdown(); let left = temps(150), el = 0;
-    const r = await this.until(dt => { left -= dt; el += dt; this.timer = left; this.objective = `${L(['Déchets ramassés', 'Rubbish collected'])} ${12 - items.length}/12`; this.targets = items.slice().sort((a, b) => D(a, pl.pos) - D(b, pl.pos)).slice(0, 1);
+    const O = w.pois[A.a.at]; for (let i = 0; i < 12; i++) { const al = rng32(A.graine + i * 7919), a = al() * 6.283, d = 25 + al() * 120, p = w.roadPoint(O.x + Math.cos(a) * d, O.z + Math.sin(a) * d, 30, al), m = this.mark(makeItem(0x8f8f80)); m.scale.setScalar(0.8); m.position.set(p.x, w.groundY(p.x, p.z), p.z); items.push({ m, x: p.x, z: p.z }); }
+    await this.countdown(); let left = A.temps(150), el = 0;
+    const r = await this.until(dt => { left -= dt; el += dt; this.timer = left; this.objective = `${L(['Déchets ramassés', 'Rubbish collected'])} ${12 - items.length}/12${A.defi ? ` · ⚔ ${A.defi.nom} ${defi.score('clean', A.defi.v)}` : ''}`; this.targets = items.slice().sort((a, b) => D(a, pl.pos) - D(b, pl.pos)).slice(0, 1);
       for (let i = items.length - 1; i >= 0; i--) { items[i].m.userData.box.rotation.y += dt * 2; if (D(items[i], pl.pos) < (pl.vehicle ? 2.6 : 1.7)) { G.scene.remove(items[i].m); items.splice(i, 1); audio.sfx('pick'); } }
       return items.length === 0 ? 'win' : left <= 0 ? 'fail' : false; });
     if (r === 'fail') return { ok: false, text: `${12 - items.length}/12` };
-    return { ok: true, money: 600, stats: { love: 3 }, rec: this.record('clean', Math.round(el), true), text: `⏱ ${tm(el)}` };
+    const val = Math.round(el * 10); return { ok: true, money: 600, stats: { love: 3 }, rec: this.record('clean', Math.round(el), true), val, text: `⏱ ${defi.score('clean', val)}` };
   }
 
   // ---------- 📖 quiz éclair ----------
-  async act_quiz() {
-    const keys = Object.keys(VERSES).sort(() => Math.random() - 0.5).slice(0, 8); let score = 0; const ov = overlay(); ui.busy++;
+  async act_quiz(A) {
+    const mele = l => { for (let i = l.length - 1; i > 0; i--) { const j = A.rng() * (i + 1) | 0; [l[i], l[j]] = [l[j], l[i]]; } return l; }, keys = mele(Object.keys(VERSES)).slice(0, 8); let score = 0, points = 0; const ov = overlay(); ui.busy++;
     try {
       for (let q = 0; q < keys.length; q++) {
-        const v = VERSES[keys[q]], others = Object.keys(VERSES).filter(k => k !== keys[q]).sort(() => Math.random() - 0.5).slice(0, 2), opts = [keys[q], ...others].sort(() => Math.random() - 0.5);
+        const v = VERSES[keys[q]], others = mele(Object.keys(VERSES).filter(k => k !== keys[q])).slice(0, 2), opts = mele([keys[q], ...others]);
         ov.cv.style.display = 'none';
-        ov.top.innerHTML = `<div class="quiz"><div class="qh">📖 ${q + 1}/8 · ⭐ ${score}</div><div class="qbar"><i></i></div><div class="scripture">${esc(L(v.text))}</div><div class="opts">${opts.map(k => `<button data-k="${k}">${esc(L(VERSES[k].ref))}</button>`).join('')}</div></div>`;
-        const bar = ov.top.querySelector('.qbar i'); const T0 = temps(12); let left = T0, picked = null;
+        ov.top.innerHTML = `<div class="quiz"><div class="qh">📖 ${q + 1}/8 · ⭐ ${points}${A.defi ? ` · ⚔ ${esc(A.defi.nom)} ${A.defi.v}` : ''}</div><div class="qbar"><i></i></div><div class="scripture">${esc(L(v.text))}</div><div class="opts">${opts.map(k => `<button data-k="${k}">${esc(L(VERSES[k].ref))}</button>`).join('')}</div></div>`;
+        const bar = ov.top.querySelector('.qbar i'); const T0 = A.temps(12); let left = T0, picked = null;
         ov.top.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { if (picked === null) picked = b.dataset.k; });
         const r = await this.until(dt => { left -= dt; bar.style.width = Math.max(0, left / T0 * 100) + '%'; return picked !== null ? 'pick' : left <= 0 ? 'late' : false; });
-        const good = r === 'pick' && picked === keys[q]; if (good) { score++; audio.sfx('coin'); } else audio.sfx('deny');
+        const good = r === 'pick' && picked === keys[q]; if (good) { score++; points += 100 + Math.round(50 * Math.max(0, 1 - (T0 - left) / 12)); audio.sfx('coin'); } else audio.sfx('deny');
         ov.top.querySelectorAll('[data-k]').forEach(b => { b.disabled = true; if (b.dataset.k === keys[q]) b.classList.add('ok'); else if (b.dataset.k === picked) b.classList.add('ko'); });
         await this.sleep(1.1);
       }
     } finally { ov.close(); ui.busy = Math.max(0, ui.busy - 1); }
-    return score ? { ok: true, money: score * 60 + (score === 8 ? 300 : 0), stats: { wisdom: score * 2 }, rec: this.record('quiz', score, false), text: `${score}/8` } : { ok: false, text: '0/8' };
+    return score ? { ok: true, money: score * 60 + (score === 8 ? 300 : 0), stats: { wisdom: score * 2 }, rec: this.record('quiz', score, false), val: points, text: `${score}/8  ·  ${points} points` } : { ok: false, text: '0/8' };
   }
 
   // ---------- ⚽ tirs au but ----------
-  async act_penalty() {
-    const ov = overlay(), g = ov.g, cv = ov.cv; ui.busy++; let shot = 0, goals = 0, phase = 'aim', time = 0, aim = { u: 0, v: 0.5 }, ball = null, keeper = 0, msg = '', msgT = 0, fire = false;
-    const onKey = e => { if (['Space', 'KeyE', 'Enter'].includes(e.code)) { fire = true; e.preventDefault(); } }; addEventListener('keydown', onKey); cv.onpointerdown = () => { fire = true; };
-    ov.top.innerHTML = `<div class="mini-hint">${esc(L(['Appuie (Espace / E / touche l’écran) quand la cible est bien placée', 'Press (Space / E / tap) when the target is well placed']))}</div>`;
-    try {
-      await this.until(dt => {
-        time += dt; const W = cv.width, H = cv.height, gw = W * 0.56, gh = gw * 0.33, gx = (W - gw) / 2, gy = H * 0.22, X = u => W / 2 + u * gw / 2, Y = v => gy + gh - v * gh;
-        // décor
-        const sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#7fb6e6'); sky.addColorStop(0.3, '#cfe3f2'); sky.addColorStop(0.31, '#3f8a3a'); sky.addColorStop(1, '#2f6f2c'); g.fillStyle = sky; g.fillRect(0, 0, W, H);
-        g.fillStyle = 'rgba(255,255,255,0.06)'; for (let i = 0; i < 8; i++) g.fillRect(0, H * 0.31 + i * H * 0.09, W, H * 0.045);
-        g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(gx, gy, gw, gh); g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 1; for (let i = 1; i < 16; i++) { g.beginPath(); g.moveTo(gx + gw * i / 16, gy); g.lineTo(gx + gw * i / 16, gy + gh); g.stroke(); } for (let i = 1; i < 6; i++) { g.beginPath(); g.moveTo(gx, gy + gh * i / 6); g.lineTo(gx + gw, gy + gh * i / 6); g.stroke(); }
-        g.strokeStyle = '#fff'; g.lineWidth = W * 0.008; g.strokeRect(gx, gy, gw, gh); g.lineWidth = 3; g.beginPath(); g.moveTo(0, gy + gh); g.lineTo(W, gy + gh); g.stroke();
-        // gardien
-        const kx = X(keeper * 0.62), ky = gy + gh, kw = gw * 0.07, tilt = keeper * 0.9; g.save(); g.translate(kx, ky); g.rotate(tilt); g.fillStyle = '#f2c200'; g.fillRect(-kw / 2, -gh * 0.62, kw, gh * 0.42); g.fillStyle = '#4a2f1f'; g.beginPath(); g.arc(0, -gh * 0.7, kw * 0.42, 0, 7); g.fill(); g.fillStyle = '#111'; g.fillRect(-kw / 2, -gh * 0.2, kw, gh * 0.2); g.strokeStyle = '#4a2f1f'; g.lineWidth = kw * 0.28; g.beginPath(); g.moveTo(-kw / 2, -gh * 0.55); g.lineTo(-kw * 1.4, -gh * 0.85); g.moveTo(kw / 2, -gh * 0.55); g.lineTo(kw * 1.4, -gh * 0.85); g.stroke(); g.restore();
-        // visée
-        const sp = 1.6 + shot * 0.35;
-        if (phase === 'aim') { aim.u = 1.18 * Math.sin(time * sp); aim.v = 0.58 + 0.56 * Math.sin(time * sp * 1.37 + 1); g.strokeStyle = '#ff3b30'; g.lineWidth = 4; g.beginPath(); g.arc(X(aim.u), Y(aim.v), W * 0.022, 0, 7); g.stroke(); g.beginPath(); g.moveTo(X(aim.u) - W * 0.035, Y(aim.v)); g.lineTo(X(aim.u) + W * 0.035, Y(aim.v)); g.moveTo(X(aim.u), Y(aim.v) - W * 0.035); g.lineTo(X(aim.u), Y(aim.v) + W * 0.035); g.stroke();
-          if (fire) { fire = false; phase = 'shoot'; audio.beep(180, 0, 0.12, 0.2, 'square'); const side = aim.u < -0.25 ? -1 : aim.u > 0.25 ? 1 : 0, guess = Math.random() < 0.45 ? side : [-1, 0, 1][Math.random() * 3 | 0]; ball = { t: 0, guess }; } }
-        // ballon
-        const bx0 = W / 2, by0 = H * 0.9; let bx = bx0, by = by0, br = W * 0.03;
-        if (ball) { ball.t += dt; keeper += (ball.guess - keeper) * Math.min(1, dt * 7); const k = Math.min(1, ball.t / 0.55); bx = bx0 + (X(aim.u) - bx0) * k; by = by0 + (Y(aim.v) - by0) * k - Math.sin(k * Math.PI) * H * 0.06; br = W * (0.03 - 0.016 * k);
-          if (ball.t >= 0.6 && phase === 'shoot') { phase = 'result'; const inGoal = Math.abs(aim.u) < 1 && aim.v > 0 && aim.v < 1, corner = aim.v > 0.78 && Math.abs(aim.u) > 0.72, kc = ball.guess * 0.62, saved = !corner && Math.abs(aim.u - kc) < 0.42 && aim.v < 0.9;
-            if (inGoal && !saved) { goals++; msg = L(['BUUUT !', 'GOAL!']); audio.sfx('win'); } else { msg = inGoal ? L(['Arrêté par le gardien !', 'Saved by the keeper!']) : L(['À côté !', 'Wide!']); audio.sfx('deny'); } msgT = 1.6; shot++; } }
-        else keeper *= 0.9;
-        g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.ellipse(bx, by + br * 0.9, br, br * 0.35, 0, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(bx, by, br, 0, 7); g.fill(); g.fillStyle = '#222'; g.beginPath(); g.arc(bx + br * 0.2, by - br * 0.1, br * 0.35, 0, 7); g.fill();
-        // tableau
-        g.fillStyle = 'rgba(10,20,34,0.8)'; g.fillRect(W * 0.03, H * 0.04, W * 0.3, H * 0.09); g.fillStyle = '#fff'; g.font = `bold ${H * 0.045}px Arial`; g.textAlign = 'left'; g.fillText(`⚽ ${goals} / ${shot}   (${5 - shot} ${L(['restants', 'left'])})`, W * 0.045, H * 0.1);
-        if (msgT > 0) { msgT -= dt; g.fillStyle = '#f5c542'; g.font = `bold ${H * 0.09}px Arial`; g.textAlign = 'center'; g.fillText(msg, W / 2, H * 0.62); if (msgT <= 0) { if (shot >= 5) return true; phase = 'aim'; ball = null; time = Math.random() * 6; } }
-        return false;
-      });
-    } finally { removeEventListener('keydown', onKey); ov.close(); ui.busy = Math.max(0, ui.busy - 1); }
-    return goals ? { ok: true, money: goals * 100 + (goals === 5 ? 300 : 0), stats: { love: 1 }, rec: this.record('penalty', goals, false), text: `${goals}/5 ${L(['buts', 'goals'])}` } : { ok: false, text: '0/5' };
-  }
+  act_penalty(A) { return new Tirs(this, A.rng).jouer(A); }
 
   // ---------- 🎵 chorale ----------
-  async act_choir() {
+  async act_choir(A) {
     const ov = overlay(), g = ov.g, cv = ov.cv; ui.busy++; const LANES = ['KeyD', 'KeyF', 'KeyJ', 'KeyK'], COLS = ['#ef5b6b', '#f5c542', '#5fb7f0', '#6fcf7a'], notes = [], DUR = 40, FALL = 1.7;
     for (let k = 0, tt = 2.2; tt < DUR; k++, tt += 0.62) { if (k % 8 === 7) continue; notes.push({ t: tt, lane: (k * 7 + (k >> 2)) % 4, hit: 0 }); if (k % 11 === 5) notes.push({ t: tt, lane: ((k * 7 + (k >> 2)) + 2) % 4, hit: 0 }); }
     let time = 0, perfect = 0, good = 0, miss = 0, streak = 0, flash = [0, 0, 0, 0], fb = '', fbT = 0;
@@ -258,14 +229,14 @@ export class Activities {
         for (let i = 0; i < 4; i++) { g.fillStyle = flash[i] > 0 ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.05)'; g.fillRect(lx + i * lw + 3, 0, lw - 6, H); flash[i] = Math.max(0, flash[i] - dt); g.strokeStyle = COLS[i]; g.lineWidth = 5; g.beginPath(); g.arc(lx + i * lw + lw / 2, hy, lw * 0.3, 0, 7); g.stroke(); g.fillStyle = '#fff'; g.font = `bold ${lw * 0.2}px Arial`; g.textAlign = 'center'; g.fillText('DFJK'[i], lx + i * lw + lw / 2, hy + lw * 0.07); }
         for (const n of notes) { if (n.hit) continue; const dtn = n.t - time; if (dtn < -0.2) { n.hit = 2; miss++; streak = 0; fb = L(['Raté', 'Miss']); fbT = 0.4; continue; } if (dtn > FALL) continue; const y = hy - dtn / FALL * hy; g.fillStyle = COLS[n.lane]; g.beginPath(); g.arc(lx + n.lane * lw + lw / 2, y, lw * 0.26, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,0.6)'; g.beginPath(); g.arc(lx + n.lane * lw + lw / 2 - lw * 0.07, y - lw * 0.07, lw * 0.08, 0, 7); g.fill(); }
         g.fillStyle = '#f5c542'; g.font = `italic ${H * 0.038}px Georgia`; g.textAlign = 'center'; g.fillText(L(LYRICS[Math.floor(time / 8) % LYRICS.length]), W / 2, H * 0.08);
-        g.fillStyle = '#fff'; g.font = `bold ${H * 0.035}px Arial`; g.textAlign = 'left'; g.fillText(`✨ ${perfect}  👍 ${good}  ✖ ${miss}   🔥 ${streak}`, W * 0.03, H * 0.95);
+        g.fillStyle = '#fff'; g.font = `bold ${H * 0.035}px Arial`; g.textAlign = 'left'; g.fillText(`✨ ${perfect}  👍 ${good}  ✖ ${miss}   🔥 ${streak}`, W * 0.03, H * 0.95); if (A.defi) { g.textAlign = 'right'; g.fillText(`⚔ ${A.defi.nom} ${A.defi.v} %  ·  ${Math.round((perfect + good * 0.6) / notes.length * 100)} %`, W * 0.97, H * 0.95); }
         g.fillStyle = 'rgba(255,255,255,0.25)'; g.fillRect(W * 0.03, H * 0.13, W * 0.18, 8); g.fillStyle = '#f5c542'; g.fillRect(W * 0.03, H * 0.13, W * 0.18 * Math.min(1, time / (DUR + 1)), 8);
         if (fbT > 0) { fbT -= dt; g.fillStyle = '#fff'; g.font = `bold ${H * 0.06}px Arial`; g.textAlign = 'center'; g.fillText(fb, W / 2, H * 0.5); }
         return time > DUR + 1.2;
       });
     } finally { removeEventListener('keydown', onKey); ov.close(); ui.busy = Math.max(0, ui.busy - 1); audio.stopOnce(); }
     const total = notes.length, acc = (perfect + good * 0.6) / total, pct = Math.round(acc * 100);
-    return pct >= 25 ? { ok: true, money: Math.round(perfect * 10 + good * 5), stats: { faith: Math.round(acc * 14) }, rec: this.record('choir', pct, false), text: `${pct} %` } : { ok: false, text: `${pct} %` };
+    return pct >= 25 ? { ok: true, money: Math.round(perfect * 10 + good * 5), stats: { faith: Math.round(acc * 14) }, rec: this.record('choir', pct, false), val: pct, text: `${pct} %` } : { ok: false, text: `${pct} %` };
   }
 
   // ---------- événements imprévus dans la rue ----------

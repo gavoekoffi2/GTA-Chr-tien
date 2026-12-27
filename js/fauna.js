@@ -68,7 +68,7 @@ export class Fauna {
   }
   async herd(kind, n) { const d = KINDS[kind], out = [], flock = {}; for (let i = 0; i < n; i++) { const b = await base(d.files[(i + (Math.random() * 2 | 0)) % d.files.length]); if (this.dead) return []; const a = new Animal(d, SkeletonUtils.clone(b)); a.flock = flock; a.lead = i === 0; const s = 0.9 + Math.random() * 0.2; a.g.scale.setScalar(kind === 'goat' && i === 2 ? 0.62 : s); this.group.add(a.g); out.push(a); this.place(a, 14, 100); } return out; }
   spot(rmin, rmax) { // bord de rue, herbe ou cour, jamais au milieu de la chaussée
-    const w = this.w, p = this.G.player.pos; for (let k = 0; k < 24; k++) { const a = Math.random() * 6.28, r = rmin + Math.random() * (rmax - rmin), x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r; if (w.free(x, z, 0.8) && !w.onRoad(x, z) && (!w.shore || z < w.shoreZ(x) - 40)) return { x, z }; } return w.freeNear(p.x + rmin, p.z, 1);
+    const w = this.w, p = this.G.player.pos; for (let k = 0; k < 24; k++) { const a = Math.random() * 6.28, r = rmin + Math.random() * (rmax - rmin), x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r; if (w.free(x, z, 0.8) && !w.onRoad(x, z) && !w.stade.dans(x, z, 3) && (!w.shore || z < w.shoreZ(x) - 40)) return { x, z }; } return w.freeNear(p.x + rmin, p.z, 1);
   }
   place(a, r0, r1) {
     let s; if (a.flock && !a.lead && a.flock.x !== undefined) s = this.w.freeNear(a.flock.x + (Math.random() - 0.5) * 5, a.flock.z + (Math.random() - 0.5) * 5, 0.6); else { s = this.spot(r0, r1); if (a.flock) { a.flock.x = s.x; a.flock.z = s.z; } }
@@ -124,7 +124,7 @@ export class Fauna {
       else if (pre && d < scare && a.state !== 'flee') { a.state = 'flee'; a.wait = 1.2 + Math.random(); const k = w.freeNear(p.x + dx / (d || 1) * 7 + (Math.random() - 0.5) * 4, p.z + dz / (d || 1) * 7 + (Math.random() - 0.5) * 4, 0.5); a.goal = k; if (Math.random() < 0.5) this.sound(a); }
       if (a.state === 'flee') { sp = a.def.run; if (a.wait <= 0) { a.state = 'idle'; a.wait = 1; } }
       else if (a.state === 'walk') { sp = a.def.v; if (a.wait <= 0 || Math.hypot(a.goal.x - p.x, a.goal.z - p.z) < 0.5) { a.state = Math.random() < 0.7 && a.def.id !== 'dog' ? 'graze' : 'idle'; a.wait = 3 + Math.random() * 8; } }
-      else if (a.state !== 'follow' && a.wait <= 0 && !a.lostOne) { const c = a.flock && a.flock.x !== undefined ? a.flock : p, x = c.x + (Math.random() - 0.5) * 16, z = c.z + (Math.random() - 0.5) * 16; if (w.free(x, z, 0.6) && !w.onRoad(x, z)) { a.goal = { x, z }; a.state = 'walk'; a.wait = 14; if (a.lead && a.flock && Math.random() < 0.3) { a.flock.x = x; a.flock.z = z; } } else a.wait = 0.5; }
+      else if (a.state !== 'follow' && a.wait <= 0 && !a.lostOne) { const c = a.flock && a.flock.x !== undefined ? a.flock : p, x = c.x + (Math.random() - 0.5) * 16, z = c.z + (Math.random() - 0.5) * 16; if (w.free(x, z, 0.6) && !w.onRoad(x, z) && !w.stade.dans(x, z, 3)) { a.goal = { x, z }; a.state = 'walk'; a.wait = 14; if (a.lead && a.flock && Math.random() < 0.3) { a.flock.x = x; a.flock.z = z; } } else a.wait = 0.5; }
       if (sp && a.goal) { const gx = a.goal.x - p.x, gz = a.goal.z - p.z; let h = Math.atan2(gx, gz) - a.head; while (h > Math.PI) h -= 6.2832; while (h < -Math.PI) h += 6.2832; a.head += h * Math.min(1, dt * (sp > 1.6 ? 9 : 4)); p.x += Math.sin(a.head) * sp * dt; p.z += Math.cos(a.head) * sp * dt; w.resolve(p, a.def.r); }
       p.y = w.groundY(p.x, p.z); a.sp += (sp - a.sp) * Math.min(1, dt * 6); a.g.rotation.y = a.head; if (d < 60) a.pose(dt);
     }

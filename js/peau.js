@@ -10,12 +10,12 @@ export function reperes(mesh) {
   const g = mesh.geometry, sk = mesh.skeleton, P = g.attributes.position, U = g.attributes.uv, J = g.attributes.skinIndex, W = g.attributes.skinWeight; if (!sk || !U || !J || g.attributes.zv) return;
   const m = new THREE.Matrix4(), v = new THREE.Vector3(), os = n => { const i = sk.bones.findIndex(b => b.name.replace('Bip02', 'Bip01') === 'Bip01_' + n); return i < 0 ? null : { i, p: v.setFromMatrixPosition(m.copy(sk.boneInverses[i]).invert()).clone() }; };
   const oe = [os('LEye'), os('REye')], ln = os('MTongue'), lh = os('MUpperLip'), lb = os('MBottomLip'), tete = os('Head'); if (!oe[0] || !oe[1] || !lh || !lb || !tete) return; const n = P.count, a = new Float32Array(n * 4), poids = (k, i) => { let s = 0; for (let q = 0; q < 4; q++) if (J.getComponent(k, q) === i) s += W.getComponent(k, q); return s; }, ec = (oe[0].p.x - oe[1].p.x) / 0.0638 || 1;
-  const pole = oe.map(o => { let y = 9, r = null; for (let k = 0; k < n; k++) if (P.getY(k) < y && poids(k, o.i) > 0.9) { y = P.getY(k); r = [U.getX(k), U.getY(k)]; } return r; }), yl = (lh.p.y + lb.p.y) / 2, zl = (lh.p.z + lb.p.z) / 2, yo = tete.p.z + 0.1 * ec;
+  const pole = oe.map(o => { let y = 9, r = null; for (let k = 0; k < n; k++) if (P.getY(k) < y && poids(k, o.i) > 0.9) { y = P.getY(k); r = [U.getX(k), U.getY(k)]; } return r; }), yl = (lh.p.y + lb.p.y) / 2, zl = (lh.p.z + lb.p.z) / 2, yo = tete.p.z + 0.1 * ec; let cr = 0.071 * ec; for (let k = 0; k < n; k++) { const h = P.getZ(k) - yo; if (h > 0.052 * ec && h < 0.09 * ec && P.getY(k) > yl + 0.03) cr = Math.max(cr, Math.abs(P.getX(k)) - 0.001); } // largeur du crâne au-dessus des oreilles : seul ce qui dépasse est une oreille
   for (let k = 0; k < n; k++) {
     const x = P.getX(k), y = P.getY(k), z = P.getZ(k), u = U.getX(k), t = U.getY(k); let A = [0, 0, 0, 1]; const e = oe.findIndex((o, i) => pole[i] && poids(k, o.i) > 0.9);
     if (e >= 0) A = [(u - pole[e][0]) / 0.0168, (t - pole[e][1]) / 0.0168, 0, 0];
     else if ((ln && poids(k, ln.i) > 0.4) || (u < 0.215 && t > 0.625 && Math.abs(x) < 0.036 * ec && Math.abs(z - zl) < 0.026 * ec && y > yl + 0.002)) A = [clamp((y - yl - 0.005) / (0.028 * ec), 0, 1), 0, 0, 0.5];
-    else { const lat = Math.abs(x) - 0.071 * ec; if (lat > 0 && Math.abs(z - yo) < 0.05 * ec && y > yl + 0.03) A[0] = clamp(lat / (0.012 * ec), 0, 1); } // pavillon de l'oreille
+    else { const lat = Math.abs(x) - cr; if (lat > 0 && Math.abs(z - yo) < 0.05 * ec && y > yl + 0.03) A[0] = clamp(lat / (0.012 * ec), 0, 1); } // pavillon de l'oreille
     a.set(A, k * 4);
   }
   g.setAttribute('zv', new THREE.BufferAttribute(a, 4));
@@ -31,7 +31,7 @@ export function cheveux(mat) {
   mat.onBeforeCompile = sh => { base(sh); sh.fragmentShader = sh.fragmentShader.replace('*zr*zRim', '*zr*zRim*.12').replace('*zKey*.1', '*zKey*.02')
     .replace('#include <alphatest_fragment>', 'diffuseColor.a=smoothstep(.1,.6,diffuseColor.a); if(diffuseColor.a<.03) discard;')
     .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal=normalize(vNormal); nonPerturbedNormal=normal;')
-    .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n reflectedLight.indirectSpecular*=.3; reflectedLight.directSpecular*=.35;'); };
+    .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n float zm=clamp(dot(diffuseColor.rgb,vec3(.333))/.012,.12,1.7); reflectedLight.indirectSpecular*=.3*min(zm,1.); reflectedLight.directSpecular=min(reflectedLight.directSpecular,vec3(.12))*vec3(1.,.86,.7)*zm*.3; reflectedLight.directDiffuse*=mix(.62,1.,smoothstep(.15,.7,diffuseColor.a));'); }; // l'éclat suit les mèches : pas de plaques grises à contre-jour
   mat.customProgramCacheKey = () => 'cheveux'; return mat;
 }
 
@@ -41,7 +41,7 @@ export function peau(mat, genre) {
   filmLight(mat); const base = mat.onBeforeCompile, T = genre === 'head';
   if (!RE) RE = THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );', /* glsl */`reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );
   if ( zPe > .01 ) { float zn = dot( geometryNormal, directLight.direction ); vec3 zw = vec3( .3, .15, .1 ) * zPe, zq = max( ( zn + zw ) / ( 1. + zw ), 0. ); reflectedLight.directDiffuse += max( zq - dotNL, 0. ) * vec3( .8, .64, .56 ) * directLight.color * diffuseBRDF;
-    if ( zFi > .01 ) { float zt = pow( saturate( dot( geometryViewDir, - normalize( directLight.direction + geometryNormal * .3 ) ) ), 2.2 ); reflectedLight.directDiffuse += zt * zFi * vec3( .5, .085, .03 ) * directLight.color * .5; } }`);
+    if ( zFi > .01 ) { float zt = pow( saturate( dot( geometryViewDir, - normalize( directLight.direction + geometryNormal * .3 ) ) ), 2.2 ); reflectedLight.directDiffuse += zt * zFi * vec3( .4, .1, .045 ) * directLight.color * .3; } }`);
   mat.onBeforeCompile = sh => {
     base(sh);
     if (T) sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 zv; varying vec4 vV;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vV=zv;');
