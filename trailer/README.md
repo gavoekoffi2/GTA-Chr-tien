@@ -1,4 +1,14 @@
-## Version 5 (actuelle) — vidéo de sortie en motion design
+## Version 6 (actuelle) — « Et si, pour une fois, tu jouais chez toi ? »
+
+- `ZionCity_v6_YouTube_16x9.mp4` (1920×1080) et `ZionCity_v6_TikTok_9x16.mp4` (1080×1920), 1 min 20 : chaque plan est filmé et cadré pour son format.
+- `…_WhatsApp.mp4` : les mêmes, chacune sous 10 Mo.
+- 38 plans filmés image par image dans le vrai jeu, à Lomé et dans les six autres villes. Les grands mots (LOMÉ, CHANTE, PARTAGE, RELÈVE-TOI, ZION CITY…) sont de vraies sculptures posées dans la ville.
+- Un jeu de regard : une brebis perdue se cache dans quatre plans ; elle termine sur la moto (Luc 15:4).
+- Musique : composition originale (120 à la noire, ré majeur) avec l'orchestre VSCO 2 Community Edition (CC0) et le chœur du jeu sur « Saint, saint, saint » (domaine public). Bruitages : enregistrements CC0 ou du domaine public, et sons synthétisés. Aucune mention obligatoire.
+- Aucun lien affiché : il accompagne la publication (`TEXTE_DU_POST.txt`).
+- Sources et mode d'emploi : `source-v6/`.
+
+## Version 5 — vidéo de sortie en motion design
 
 - `ZionCity_Sortie_v5_HD.mp4` (1920×1080, 1 min 53) et `ZionCity_Sortie_v5_WhatsApp.mp4` (1280×720, < 10 Mo).
 - 28 plans filmés dans le vrai jeu à Lomé, étoiles et logo en 3D, transitions, textes calés mot par mot sur la voix.
