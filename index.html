@@ -6,8 +6,17 @@
 <meta name="theme-color" content="#0d1b2a">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Zion City</title>
+<title>Zion City — le jeu en monde ouvert où tu relèves ta ville</title>
+<meta name="description" content="Lomé, Cotonou, Accra, Abidjan, Lagos, Paris, Londres : roule, chante, sauve, partage. Un jeu en monde ouvert gratuit, sur téléphone et ordinateur, où tu es la lumière de ta ville.">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Zion City"><meta property="og:locale" content="fr_FR">
+<meta property="og:title" content="Zion City — Et si, pour une fois, tu jouais chez toi ?">
+<meta property="og:description" content="Ailleurs, on prend la ville. Ici, on la relève. 7 vraies villes, gratuit, sur ton téléphone.">
+<meta property="og:url" content="https://gavoekoffi2.github.io/GTA-Chr-tien/">
+<meta property="og:image" content="https://gavoekoffi2.github.io/GTA-Chr-tien/assets/ecran/partage.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Zion City">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="version" content="">
 <link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="48x48" href="assets/icones/icone-48.png"><link rel="icon" type="image/png" sizes="192x192" href="assets/icones/icone-192.png"><link rel="apple-touch-icon" href="assets/icones/icone-180.png"><meta name="apple-mobile-web-app-title" content="Zion City"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="css/style.css">
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}</script>
 </head>
@@ -15,9 +24,10 @@
 <canvas id="game"></canvas>
 
 <div id="loading" class="screen">
+  <div id="ld-art" data-n="5"></div><div class="ld-voile"></div>
+  <script>(function(){var a=document.getElementById('ld-art'),n=+a.dataset.n,i=0;try{i=(+(localStorage.getItem('zion-ecran')||-1)+1)%n}catch(e){}a.dataset.i=i;var d=document.createElement('i');d.className='vu m'+i%3;d.style.backgroundImage='url(assets/ecran/'+(innerWidth<innerHeight?'p':'l')+i+'.webp)';a.appendChild(d)})()</script>
   <div class="logo"><div class="cross"></div><h1>ZION CITY<span>Lumière dans la ville</span></h1></div>
-  <div class="bar"><div id="loadbar"></div></div>
-  <p id="loadtext">Chargement…</p>
+  <div class="ld-bas"><p id="ld-mot"></p><div class="bar"><div id="loadbar"></div></div><p id="loadtext">Chargement…</p></div>
 </div>
 
 <div id="menu" class="screen hidden">
@@ -89,6 +99,13 @@
 <div id="modal" class="hidden"><div id="modal-box"></div></div>
 <div id="fade"></div>
 
-<script type="module" src="js/main.js"></script>
+<script>
+// connexion perdue pendant le chargement : un bouton pour reprendre, et reprise toute seule dès que le réseau revient
+function panne() {
+  var t = document.getElementById('loadtext'), en = window.S && S.lang === 'en'; if (!t || t.dataset.p) return; t.dataset.p = 1; document.getElementById('loading').classList.remove('hidden');
+  t.textContent = en ? 'The connection was lost.' : 'La connexion s’est coupée.'; var b = document.createElement('button'); b.id = 'btn-panne'; b.className = 'big gold'; b.textContent = en ? 'Try again' : 'Réessayer'; b.onclick = function () { location.reload(); }; t.after(b); addEventListener('online', b.onclick);
+}
+</script>
+<script type="module" src="js/main.js" onerror="panne()"></script>
 </body>
 </html>

@@ -1,5 +1,6 @@
 // Chargement des personnages 3D (avatars Microsoft Rocketbox, licence MIT) et de leurs animations.
 import * as THREE from 'three';
+import { image } from './reseau.js';
 import { peau, reperes } from './peau.js';
 import { Visage } from './visage.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -238,7 +239,7 @@ export function waxCanvas(k) {
   return (waxCache[k] = cv);
 }
 const imgCache = {};
-function loadImage(url) { return imgCache[url] || (imgCache[url] = new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; })); }
+function loadImage(url) { return imgCache[url] || (imgCache[url] = image(url).catch(e => { delete imgCache[url]; throw e; })); }
 const outfitCache = new Map();
 export async function applyOutfit(ch, top, bottom, size = 0) {
   const def = ch.def, k = `${def.file}|${top}|${bottom}|${size}`;

@@ -39,7 +39,7 @@ const M4 = () => new THREE.Matrix4(), V4 = (...a) => new THREE.Vector4(...a), SI
 export const ONDE = { zCal: V(1), zTmp: V(V4()), zBat: V([M4(), M4()]), zBt: V([V4(), V4()]), zSil: V(SILV), zSl: V(V4(0, 0, 1, 1)), zRiv: V(null), zRi: V(V4()) };
 // forme de la grande pirogue (mêmes formules que tools/blender/mer/bateau.py) : demi-largeur de la coque à la hauteur y
 const COQUE = /* glsl */`
-float coque(float u,float y){ float b=.05+.92*pow(max(0.,sin(3.14159*pow(u,.94))),.56), k=-.46+pow(abs(u*2.-1.),4.2), g=.62+1.1*pow(max(0.,u*2.-1.),2.7)+.6*pow(max(0.,1.-u*2.),2.3); if(y<k||y>g+.1) return -1.; float c=1.-pow(clamp((y-k)/(g-k),0.,1.),1.087); return b*pow(max(0.,1.-c*c),.37); }`;
+float coque(float u,float y){ float b=.05+.92*pow(max(0.,sin(3.14159*pow(u,.94))),.56), k=-.46+pow(abs(u*2.-1.),4.2), g=.62+1.1*pow(max(0.,u*2.-1.),2.7)+.6*pow(max(0.,1.-u*2.),2.3); if(y<k||y>g+1.4) return -1.; float c=1.-pow(clamp((y-k)/(g-k),0.,1.),1.087); return b*pow(max(0.,1.-c*c),.37); }`;
 
 // ---------- sillage : petite simulation de vagues autour de la pirogue, avec l'écume qu'elle laisse ----------
 export class Sillage {
@@ -163,7 +163,7 @@ export class Eau {
     const w = this.w, q = this.q; { const n = 1024, x0 = xa, dx = (xb - xa) / (n - 1), a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = w.shoreZ(x0 + i * dx); const t = this.rivT = new THREE.DataTexture(a, n, 1, THREE.RedFormat, THREE.FloatType); t.needsUpdate = true; ONDE.zRiv.value = t; ONDE.zRi.value.set(x0, 1 / dx, n - 1, 1); if (q === 'high') this.rivU = new THREE.Vector4(x0, 1 / dx, n - 1, 1); ONDE.zTmp.value.set(0, 0, 0, 0); for (const b of ONDE.zBt.value) b.set(0, 0, 0, 0); this.force = 0; this.cible = null; }
     const mp = matPlage(w, q, false), mb = matPlage(w, q, true), T = 504;
     for (let x = xa; x < xb; x += T) for (const [S, m] of [[[-58, -46, -34, -24, -19, -16, -14, -12, -10, -8, -6, -4, -2, 0, 3, 8, 14, 40, 80], mp], [[-78, -68, -58], mb]]) { const o = new THREE.Mesh(bande(w, S, x, Math.min(xb, x + T), 12), m); o.receiveShadow = true; if (m === mb) o.renderOrder = -3; w.group.add(o); }
-    const D = [-13, -11]; for (let d = -10; d < 4; d += q === 'low' ? 1.6 : 0.8) D.push(d); for (let d = 4; d < 38; d += q === 'high' ? 1 : q === 'medium' ? 1.4 : 2.2) D.push(d); for (let d = 38; d < 5200; d *= q === 'low' ? 1.16 : 1.075) D.push(d);
+    const D = [-13, -11]; for (let d = -10; d < 4; d += q === 'low' ? 1.6 : 0.8) D.push(d); for (let d = 4; d < 38; d += q === 'high' ? 1 : q === 'medium' ? 1.4 : 2.2) D.push(d); for (let d = 38; d < 5200; d *= q === 'low' ? 1.16 : 1.075) D.push(d); if (q !== 'high') this.A = D;
     const B = w.bounds, sx = q === 'high' ? 4 : q === 'medium' ? 7 : 12, mat = matMer(q), bloc = 36, xs = []; for (let x = xa - 3000; x < B.x0 - 80; x += 90) xs.push(x); for (let x = B.x0 - 80; x < B.x1 + 80; x += sx) xs.push(x); for (let x = B.x1 + 80; x < xb + 3000; x += 90) xs.push(x);
     for (let k = 0; k < xs.length - 1; k += bloc) { const C = xs.slice(k, k + bloc + 1), n = D.length, P = [], Nn = [], Uv = [], Sh = [], Sa = [], I = []; for (const x of C) { const z0 = w.shoreZ(x); for (const d of D) { P.push(x, MER, z0 + d); Nn.push(0, 1, 0); Uv.push(x / 10, d / 10); Sh.push(d); Sa.push(profil(d)); } } for (let i = 0; i < C.length - 1; i++) for (let j = 0; j < n - 1; j++) { const o = i * n + j; I.push(o, o + 1, o + n, o + n, o + 1, o + n + 1); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Nn, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(Uv, 2)); g.setAttribute('shore', new THREE.Float32BufferAttribute(Sh, 1)); g.setAttribute('sable', new THREE.Float32BufferAttribute(Sa, 1)); g.setIndex(I); g.computeBoundingSphere(); const m = new THREE.Mesh(g, mat); m.receiveShadow = q !== 'low'; m.renderOrder = -2; w.group.add(m); }
@@ -177,8 +177,8 @@ export class Eau {
   }
   // en mer : la nappe suit la pirogue ; f = force voulue de la houle (0 calme plat, 1 tempête), null = on est à terre
   suivre(x, z, f) { const m = this.disque(), T = ONDE.zTmp.value; this.cible = f; m.visible = f !== null; if (f === null) T.w = 0; else { T.y = x; T.z = z; T.w = this.R; } }
-  // hauteur exacte de l'eau, la même que celle dessinée par la carte graphique
-  h(x, z) { const d = z - this.w.shoreZ(x), t = U.time.value, T = ONDE.zTmp.value; let y = MER + vague(d, x, t); if (T.w > 1 && T.x > 0 && d > 26) { const r = Math.hypot(x - T.y, z - T.z) / T.w; if (r < 0.94) y += houle(x, z, t) * T.x * ss(26, 80, d) * (1 - ss(0.62, 0.94, r)); } return y; }
+  // hauteur exacte de l'eau, la même que celle dessinée par la carte graphique (maille large en qualité basse : on suit ses facettes)
+  h(x, z) { const d = z - this.w.shoreZ(x), t = U.time.value, T = ONDE.zTmp.value; let y = MER, A = this.A, j = 0; if (A && T.w <= 1 && d > 14 && d < 4000) { while (A[j + 1] < d) j++; y += mix(vague(A[j], x, t), vague(A[j + 1], x, t), (d - A[j]) / (A[j + 1] - A[j])); } else y += vague(d, x, t); if (T.w > 1 && T.x > 0 && d > 26) { const r = Math.hypot(x - T.y, z - T.z) / T.w; if (r < 0.94) y += houle(x, z, t) * T.x * ss(26, 80, d) * (1 - ss(0.62, 0.94, r)); } return y; }
   // au large : cargos qui attendent le port, pirogues de pêche posées sur la houle
   large() {
     const w = this.w, B = w.bounds, mid = (B.x0 + B.x1) / 2, L = B.x1 - B.x0, r = k => vh(k * 3.7 + 1), g = objet('cargo0'); if (!g) return; const d = this.o = new THREE.Object3D();

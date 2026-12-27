@@ -62,6 +62,19 @@ Comme dans San Andreas, la ville propose des missions de la vie de tous les jour
 - **Reflets et lumière** : en haute qualité, le ciel, les maisons, les lampes et les passants se reflètent dans les flaques, les lagunes et le sable mouillé ; rayons du soleil dans la brume et flou d'arrière-plan pendant les scènes filmées. Sur téléphone, les cocotiers gardent une vraie ombre de palmes.
 - **Rendu** : matières photo-scannées, relief des façades, végétation, pluie et orage, nuit éclairée, reflets, lumière de plateau sur les visages ; personnages africains en wax et tenues du quotidien.
 
+## Nouveautés de la version 4 : la ville en grand
+
+- **🌳 « Mon arbre »** : les neuf fruits de l'Esprit (Galates 5:22) poussent sur un vrai arbre, planté dans la ville, selon ce que le joueur fait.
+- **⚽ Le stade** : tribunes, gradins remplis, projecteurs, et des tirs au but filmés comme à la télévision. Le score s'envoie en **défi à un ami** ; l'ami ouvre le lien et joue directement la même série.
+- **🎵 La chorale** : on chante « Saint, saint, saint » au milieu des choristes, devant l'église, avec des couloirs de notes posés dans la scène et une foule qui arrive.
+- **⛪ Églises et cathédrale en 3D** : vitraux éclairés de l'intérieur la nuit, clochers, parvis.
+- **🙂 Visages vivants** : regard, clignements, sourires, lèvres qui suivent la voix ; cheveux et coiffes refaits.
+- **🛺 Véhicules et rues refaits dans Blender** : onze véhicules avec conducteurs et passagers, motos, étals de marché, mobilier urbain, cocotiers.
+- **🌤 Nouvelle lumière** : ciel physique, nuages en volume, ombres de toute la ville, reflets, brume, rendu pellicule.
+- **🖼 Écran de chargement** plein écran, avec versets et conseils.
+- **📲 Sur le téléphone comme une application** : icône, bouton « Installer le jeu », et les fichiers déjà chargés restent sur l'appareil. Une nouvelle version ne reprend que ce qui a changé, et le jeu démarre même sans connexion (avec ce qui a déjà été chargé).
+- **⚙️ Qualité choisie selon l'appareil** : basse sur un téléphone modeste, moyenne sur un téléphone récent, haute sur un ordinateur ; le jeu s'allège encore tout seul s'il ralentit.
+
 ## Lancer le jeu
 
 Le jeu est un site statique, sans étape de compilation. Il faut le servir par HTTP :
@@ -71,6 +84,7 @@ python3 -m http.server 8000
 ```
 
 Puis ouvrir `http://localhost:8000`. Il peut aussi être publié tel quel sur GitHub Pages.
+À chaque envoi, `tools/site.py` prépare le site publié : il calcule un numéro de version et l'empreinte de chaque fichier, lus par `sw.js`.
 
 ## Commandes
 
@@ -102,6 +116,12 @@ Puis ouvrir `http://localhost:8000`. Il peut aussi être publié tel quel sur Gi
 - `js/cinema.js`, `js/bigmap.js` : films, dialogues filmés, mode photo, grande carte
 - `js/surface.js`, `js/lighting.js`, `js/fx.js` : matières, lumière, météo et effets
 - `js/eau.js`, `js/reflets.js` : mer, plage, lagunes ; reflets, rayons de soleil et mise au point
+- `js/arbre.js`, `js/fruits.js`, `js/stade.js`, `js/tirs.js`, `js/defi.js`, `js/choeur.js`, `js/voix.js` : arbre et fruits, stade, tirs au but, défis, chorale
+- `js/eglise.js`, `js/cathedrale.js`, `js/visage.js`, `js/dress.js` : églises, visages, tenues
+- `js/chargement.js` : écran de chargement (images dans `assets/ecran/`)
+- `js/installe.js`, `sw.js` : installation sur l'écran d'accueil, fichiers gardés sur l'appareil
+- `js/appareil.js` : qualité de départ selon l'appareil
+- `js/reseau.js` : connexion fragile, chaque fichier est redemandé plusieurs fois avant d'abandonner
 - `js/main.js` : boucle de jeu, menus, mini-carte
 - `js/pulse.js` : accord du joueur, avis avec étoiles, envoi au service de suivi (`suivi/`, voir `suivi/README.md`)
 - `tools/` : scripts qui ont servi à préparer les données (cartes, personnages, animations)

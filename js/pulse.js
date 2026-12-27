@@ -25,6 +25,7 @@ function source() { // d'où vient le joueur : lien ?s=tiktok, sinon le site pr�
   return /facebook|^fb\./.test(h) ? 'facebook' : /instagram/.test(h) ? 'instagram' : /tiktok/.test(h) ? 'tiktok' : /whatsapp|wa\.me/.test(h) ? 'whatsapp' : /youtu/.test(h) ? 'youtube' : /^t\.co$|twitter|^x\.com/.test(h) ? 'x' : /google\./.test(h) ? 'google' : h;
 }
 
+const INST = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches; // ouvert depuis l'écran d'accueil
 export const pulse = {
   on: !!SUIVI, G: null, sid: uid(), sec: 0, frames: 0, fps: 0, busy: false, started: false, lastBeat: 0, lastMood: -9999, wins: 0, moodT: 0,
   get me() { return get(KEY, { ok: null, id: '', ask: 0, done: 0 }); }, set(o) { put(KEY, Object.assign(this.me, o)); },
@@ -36,7 +37,7 @@ export const pulse = {
     const b = document.createElement('button'); b.id = 'btn-avis'; b.className = 'big ghost'; b.onclick = () => this.review(); $('btn-lang').before(b); this.texts();
   },
   texts() { const b = $('btn-avis'); if (b) b.textContent = L(['⭐ Donner mon avis', '⭐ Rate the game']); },
-  who() { let tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { /* inconnu */ } const d = device(), o = { tz, ...d, src: this.src, lang: S.lang, city: S.city, inst: matchMedia('(display-mode: standalone)').matches }; return this.me.ok ? { ...o, name: S.name, char: S.char, ...this.progress() } : o; },
+  who() { let tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { /* inconnu */ } const d = device(), o = { tz, ...d, src: this.src, lang: S.lang, city: S.city, inst: INST }; return this.me.ok ? { ...o, name: S.name, char: S.char, ...this.progress() } : o; },
   progress() { return { done: Object.keys(S.done || {}).length, grade: S.grade || 0, lum: S.stars || 0 }; },
 
   // ---------- envoi (gardé sur l'appareil quand il n'y a pas de réseau) ----------

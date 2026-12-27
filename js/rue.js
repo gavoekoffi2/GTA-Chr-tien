@@ -1,6 +1,7 @@
 // Mobilier de rue et marché modélisés dans Blender (tools/blender/rue) : étals garnis, kiosques, parasols, cafétéria, charrettes, pirogues…
 // Toute la ville tient dans un seul lot (BatchedMesh) : un appel de dessin, un modèle fin de près et un modèle léger de loin.
 import * as THREE from 'three';
+import { image } from './reseau.js';
 import { lire } from './plantes.js';
 import { bind } from './shading.js';
 import { U } from './surface.js';
@@ -8,7 +9,7 @@ import { waxCanvas } from './characters.js';
 
 let K = null, attente = null, MAT = null;
 export const objet = k => K && K[k];
-export const loadRue = () => attente || (attente = Promise.all([lire('assets/rue/objets.zv', true).then(k => (K = k)), new Promise(ok => { const i = new Image(); i.onload = () => { MAT = i; ok(); }; i.onerror = ok; i.src = 'assets/rue/matieres.webp'; }), document.fonts ? document.fonts.load('40px ZionTitle').catch(() => 0) : 0]));
+export const loadRue = () => attente || (attente = Promise.all([lire('assets/rue/objets.zv', true).then(k => (K = k)), image('assets/rue/matieres.webp').then(i => (MAT = i), () => 0), document.fonts ? document.fonts.load('40px ZionTitle').catch(() => 0) : 0]));
 
 // ---------- enseignes peintes à la main ----------
 const FR = [['CRÉDIT', 'TRANSFERT · CARTES'], ['CAFÉTÉRIA', 'THÉ · CAFÉ · PAIN-OMELETTE'], ['COIFFURE', 'LA GRÂCE DE DIEU'], ['COUTURE', 'DAMES ET HOMMES'], ['ALIMENTATION', '« DIEU MERCI »'], ['PHOTOCOPIE', 'SAISIE · EL-SHADDAÏ'], ['VULCANISATEUR', 'COLLAGE · PRESSION'], ['LIBRAIRIE BIBLIQUE', 'LA LUMIÈRE — PSAUME 119:105']];

@@ -1,6 +1,8 @@
 // Zion City — boucle principale.
 import * as THREE from 'three';
+import './reseau.js';
 import { S, L, load, save, reset } from './state.js';
+import { chargement } from './chargement.js';
 import { ui, T, esc } from './ui.js';
 import { World, CITIES, rng32 } from './world.js';
 import { createCharacter, loadAnimations, CHARACTERS, applyOutfit, TOPS, BOTTOMS, waxCanvas } from './characters.js';
@@ -39,6 +41,8 @@ import { Lighting } from './lighting.js';
 import { installShading } from './shading.js';
 import { fx, weather } from './fx.js';
 import { pulse } from './pulse.js';
+import { installe } from './installe.js';
+import { qualiteAuto, plusLeger } from './appareil.js';
 import { WALK_MISSIONS, CITY_MISSIONS, VERSES, GRADES, SCROLLS, GREETINGS } from './content.js';
 
 const $ = id => document.getElementById(id);
@@ -80,7 +84,7 @@ window.G = G; window.S = S;
 
 // ---------- Rendu ----------
 const canvas = $('game');
-installShading(params.get('q') || (S.settings.quality !== 'auto' ? S.settings.quality : matchMedia('(pointer: coarse)').matches ? 'medium' : 'high')); // avant la première matière compilée
+load(); const qualite = () => params.get('q') || (S.settings.quality !== 'auto' ? S.settings.quality : qualiteAuto()); installShading(qualite()); // avant la première matière compilée
 let Q = 'high';
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.CustomToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -89,10 +93,10 @@ const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.25, 1
 const light = G.sky = new Lighting(G, renderer, camera); light.onNight = setVehicleNight; fx.init(renderer, G.scene, camera, G); G.cam = camera; G.weather = weather; G.fx = fx;
 
 // la définition s'adapte à la machine : on garde la fluidité avant tout
-let dyn = 1; const cap = () => (Q === 'high' ? 2 : Q === 'medium' ? 1.5 : 1);
+let dyn = 1; const cap = () => (Q === 'high' ? 2 : Q === 'medium' ? 1.5 : 1.25);
 function setRatio() { renderer.setPixelRatio(Math.min(devicePixelRatio || 1, cap()) * dyn); resize(); }
 function applyQuality() {
-  const s = S.settings.quality; Q = params.get('q') || (s !== 'auto' ? s : (matchMedia('(pointer: coarse)').matches ? 'medium' : 'high')); G.quality = Q; dyn = 1; perf.n = 0; perf.step = 0;
+  Q = qualite(); G.quality = Q; dyn = 1; perf.n = 0; perf.step = 0;
   light.quality(Q); fx.setQuality(Q); setRatio();
 }
 function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); fx.resize(); }
@@ -101,6 +105,7 @@ const perf = { t: 0, n: 0, step: 0, on: !params.get('q') };
 function watchPerf(raw) { // si l'image ralentit durablement, on allège par étapes : définition, occlusion, effets
   if (!perf.on || document.hidden || raw > 0.4) return; perf.t += raw; if (++perf.n < 90) return; const ms = perf.t / perf.n * 1000; perf.t = perf.n = 0;
   if (ms > 27 && perf.step < 5) { perf.step++; if (perf.step === 3) fx.setAO(false); else if (perf.step === 5) { fx.on = false; } else { dyn *= 0.82; setRatio(); } }
+  else if (ms > 33 && perf.step === 5 && S.settings.quality === 'auto') plusLeger(Q);
 }
 const draw = () => fx.render(G.night || 0);
 G.forceSky = () => light.update(0, true);
@@ -148,7 +153,7 @@ function placeScrolls() {
     const m = makeItem(0xfff0a8); m.position.set(p.x, w.groundY(p.x, p.z), p.z); G.scene.add(m); G.scrollItems.push({ mesh: m, x: p.x, z: p.z, id, verse: SCROLLS[(i + ci * 3) % SCROLLS.length] }); }
 }
 // derrière l'écran de chargement, jamais derrière un écran noir
-async function charge(f) { await ui.fade(true); progress(0.3, '…'); ui.show('loading'); await ui.fade(false); await f(); await ui.fade(true); ui.show('loading', false); ui.fade(false); }
+async function charge(f) { await ui.fade(true); progress(0.3, '…'); ui.show('loading'); await ui.fade(false); try { await f(); } catch (e) { window.panne(); throw e; } await ui.fade(true); ui.show('loading', false); ui.fade(false); }
 // reprendre sa partie ; après un défi joué ailleurs, on retrouve sa ville et sa place
 async function reprendre() {
   if (S.started ? S.retour : S.city !== 'lome') await charge(() => { if (S.started) defi.rentre(); return enterCity(S.started ? S.city : 'lome', S.started ? 'saved' : 'new'); });
@@ -188,7 +193,7 @@ function pauseGame() {
 function resumeGame() { if (!G.paused) return; G.paused = false; ui.closeModal(); audio.resume(); G.input.clear(); clock.getDelta(); }
 document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
 function startPlay() { G.state = 'play'; ui.show('menu', false); ui.show('hud'); ui.show('touch', ui.touch); G.refreshHud(); G.input.clear(); audio.ctxState.menu = false; audio.stopOnce(); }
-function showMenu() { G.state = 'menu'; clearBubbles(); ui.refreshTexts(); ui.show('hud', false); ui.show('menu'); $('menu-foot').textContent = T('foot') + ' — ' + x('osm'); defi.menu(suite); audio.ctxState.menu = true; pulse.texts(); if (pulse.on && pulse.started && pulse.due()) setTimeout(() => { if (G.state === 'menu' && !ui.busy) pulse.review(true); }, 900); }
+function showMenu() { G.state = 'menu'; clearBubbles(); ui.refreshTexts(); ui.show('hud', false); ui.show('menu'); $('menu-foot').textContent = T('foot') + ' — ' + x('osm'); defi.menu(suite); audio.ctxState.menu = true; pulse.texts(); installe.texts(); if (pulse.on && pulse.started && pulse.due()) setTimeout(() => { if (G.state === 'menu' && !ui.busy) pulse.review(true); }, 900); }
 
 const clockText = () => { const h = G.tod * 24, H = h | 0, M = (h - H) * 60 | 0; return `${String(H).padStart(2, '0')}:${String(M).padStart(2, '0')}`; };
 function phoneHome() {
@@ -411,7 +416,7 @@ function frame() {
 
 // ---------- Démarrage ----------
 async function boot() {
-  load(); if (['fr', 'en'].includes(params.get('lang'))) S.lang = params.get('lang'); const recu = defi.init(G); ui.init(); defi.charge(); applyQuality(); audio.init(); $('loadtext').textContent = T('loading');
+  load(); if (['fr', 'en'].includes(params.get('lang'))) S.lang = params.get('lang'); const recu = defi.init(G); ui.init(); defi.charge(); chargement.init(); applyQuality(); audio.init(); $('loadtext').textContent = T('loading');
   audio.onTrack = (text, gold) => { if (G.state === 'play') ui.toast(text, !!gold, gold ? 6000 : 3600); };
   addEventListener('pointerdown', () => audio.unlock(), { once: true }); addEventListener('keydown', () => audio.unlock(), { once: true });
   requestAnimationFrame(frame);
@@ -419,8 +424,8 @@ async function boot() {
     progress(0.06); setVehicleQuality(Q); const T0 = ['moto', 'scooter', 'trike', 'sedan', 'hatch', 'suv', 'pickup', 'minibus', 'ambulance', 'bus', 'truck']; let nl = 0; const step = p => p.then(v => { progress(0.06 + 0.26 * ++nl / (T0.length + 4)); return v; });
     await Promise.all([step(loadPlants()), step(loadRue()), step(loadAnimations()), step(foule.load(G.scene, Q)), ...T0.map(t => step(loadVehicles([t])))]);
     await enterCity(recu ? recu.c : CITIES[S.city] ? S.city : 'lome', 'saved');
-  } catch (e) { console.error(e); $('loadtext').textContent = 'Erreur : ' + (e.message || e); return; }
-  ui.show('loading', false); showMenu(); pulse.init(G); richVehicles();
+  } catch (e) { console.error(e); window.panne(); return; }
+  ui.show('loading', false); showMenu(); pulse.init(G); installe.init(); richVehicles();
   $('btn-continue').onclick = async () => { audio.unlock(); audio.sfx('tap'); await pulse.consent(); ui.show('menu', false); await reprendre(); };
   $('btn-new').onclick = async () => { const r = await ui.modal(`<p>${x('confirmNew')}</p>`, [x('no'), x('yes')]); if (r === 1) { await pulse.consent(); reset(); S.started = false; ui.show('menu', false); ui.show('loading'); if (G.player.vehicle) G.player.exit(); G.player.ch.dispose(); G.player.ch = null; await enterCity('lome', 'new'); ui.show('loading', false); openCharsel(true); } };
   $('btn-lang').onclick = () => { S.lang = S.lang === 'fr' ? 'en' : 'fr'; save(); showMenu(); };

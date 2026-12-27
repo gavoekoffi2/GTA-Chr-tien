@@ -18,12 +18,16 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with: # seulement le jeu : les vidéos de trailer/ ne sont pas téléchargées
+          sparse-checkout: |
+            assets
+            css
+            js
+            tools
+            vendor
       - uses: actions/configure-pages@v5
       - name: Préparer le site
-        run: |
-          mkdir _site
-          cp -r index.html manifest.json css js assets vendor _site/
-          touch _site/.nojekyll
+        run: python3 tools/site.py _site
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

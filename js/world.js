@@ -419,7 +419,7 @@ export class World {
       this.pois[k] = { x, z, cx, cz, face, name: o.n };
       const lab = LABEL[k]; let lines = (cfg.en ? lab[1] : lab[0]).slice();
       if (k === 'landmark') lines = [L(cfg.landmark).toUpperCase(), this.cityName().toUpperCase() + ' — ' + L(cfg.country).toUpperCase()];
-      else if (o.n && k !== 'home' && k !== 'orphanage' && k !== 'park') lines = [o.n.toUpperCase()].concat(k === 'church' ? [this.T('« Jésus-Christ est Seigneur »', '"Jesus Christ is Lord"')] : k === 'station' ? [this.T('VOYAGES VERS LES AUTRES VILLES', 'TRAVEL TO OTHER CITIES')] : []);
+      else if (o.n && k !== 'home' && k !== 'orphanage' && k !== 'park' && k !== 'hospital') lines = [o.n.toUpperCase()].concat(k === 'church' ? [this.T('« Jésus-Christ est Seigneur »', '"Jesus Christ is Lord"')] : k === 'station' ? [this.T('VOYAGES VERS LES AUTRES VILLES', 'TRAVEL TO OTHER CITIES')] : []);
       if (k === 'church' && this.egl && !this.egl.contour) { const E = this.egl, bout = s => { let n = 0; for (let d = 1; d < 9; d++) { const p = E.P(s * (E.W / 2 + d), 0, 4.4); if (!this.free(p[0], p[2], 0.4) || this.onRoad(p[0], p[2])) break; n = d; } return n; }, a = bout(1), b = bout(-1), s = a >= b ? 1 : -1, n = Math.max(a, b, 3.4), l = Math.min(7.5, n), p = E.P(s * (E.W / 2 + 0.4 + l / 2), 0, 4.4); this.board(lines, p[0], p[2], E.h, l, l * 0.26, 3.4, { bg: lab[2], h: lines.length > 1 ? 150 : 96 }); continue; }
       const bx = x + Math.sin(face) * 1.4, bz = z + Math.cos(face) * 1.4;
       this.board(lines, bx, bz, face + Math.PI, k === 'home' ? 3.6 : 8.5, lines.length > 1 ? 2.1 : 1.4, 4.6, { bg: lab[2], h: lines.length > 1 ? 150 : 96 });

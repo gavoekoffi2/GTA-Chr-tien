@@ -87,8 +87,8 @@ function glassMat(dirt) {
   m.customProgramCacheKey = () => (dirt ? 'zverreL' : 'zverre'); return m;
 }
 export const VM = { solid: bodyMat(0xffffff, OFF, V(0.35), true), glass: glassMat(), beam: new THREE.MeshBasicMaterial({ color: 0xfff0c8, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }) };
-export function setVehicleNight(n) { NIGHT = n; VM.beam.opacity = n * 0.3; for (const b of LIVE) { if (!b.fix) lights(b); if (b.ng) b.ng.material.opacity = 0.05 + 0.95 * n; } }
-{ const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d'), gr = g.createRadialGradient(64, 110, 4, 64, 60, 70); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); VM.beam.map = new THREE.CanvasTexture(cv); }
+export function setVehicleNight(n) { NIGHT = n; VM.beam.opacity = n * 0.38; for (const b of LIVE) { if (!b.fix) lights(b); if (b.ng) b.ng.material.opacity = 0.05 + 0.95 * n; } }
+{ const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d'), gr = g.createRadialGradient(64, 112, 3, 64, 62, 61); for (const [t, k] of [[0, 1], [0.22, 0.62], [0.5, 0.24], [0.78, 0.06], [1, 0]]) gr.addColorStop(t, `rgba(255,255,255,${k})`); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); VM.beam.map = new THREE.CanvasTexture(cv); }
 const BEAM = new THREE.PlaneGeometry(1, 1); BEAM.rotateX(-Math.PI / 2); BEAM.userData.shared = true;
 
 // lueur au sol, sous la caisse

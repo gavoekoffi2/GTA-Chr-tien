@@ -35,7 +35,7 @@ function prepare(root) {
     const m = o.material; if (!m) return;
     const n = (m.name || '') + ' ' + (o.name || '');
     if (/perce/.test(n)) { m.alphaTest = 0.5; m.transparent = false; m.side = THREE.DoubleSide; }
-    if (/cath_fleche/.test(n)) { m.alphaTest = 0.5; m.transparent = false; m.side = THREE.DoubleSide; }
+    if (/cath_fleche/.test(n)) { m.alphaTest = 0.03; m.transparent = true; m.depthWrite = false; m.side = THREE.DoubleSide; } // treillis : fondu, sinon il disparaît de loin
     if (/texte|relief/.test(n)) { m.alphaTest = 0.35; m.transparent = false; m.polygonOffset = true; m.polygonOffsetFactor = -2; }
     if (/beton|monument_socle/.test(n)) m.color.set(0xf2d3a8);          // teinte ocre du béton de Lomé
     if (/statue/.test(n)) m.color.set(0xc9c2b6);
