@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ptex, aged } from './surface.js';
+import { habilleCathedrale } from './cathedrale.js';
 
 const loader = new GLTFLoader();
 // rot : orientation de la façade avant (+Z du modèle) ; collide : rectangles locaux [x0, z0, x1, z1] (m)
@@ -38,7 +39,7 @@ function prepare(root) {
     if (/texte|relief/.test(n)) { m.alphaTest = 0.35; m.transparent = false; m.polygonOffset = true; m.polygonOffsetFactor = -2; }
     if (/beton|monument_socle/.test(n)) m.color.set(0xf2d3a8);          // teinte ocre du béton de Lomé
     if (/statue/.test(n)) m.color.set(0xc9c2b6);
-    if (/bronze|flamme/.test(n)) { m.metalness = 0.85; m.roughness = 0.35; }
+    if (/cath_rouge/.test(n)) m.color.set(0x8b3c30); if (/bronze|flamme/.test(n)) { m.metalness = 0.85; m.roughness = 0.35; }
     else if (/verre/.test(n)) { m.metalness = 0.45; m.roughness = 0.12; m.color.set(0xaab6c2); }
     else if (/pdc_/.test(m.name || '')) { if (/facade|rez/.test(m.name)) { m.metalness = 0.3; m.roughness = 0.15; } }
     else if (/cath_toit/.test(n)) { const t = k => { const q = ptex('tin_' + k, k === 'd').clone(); q.repeat.set(2, 2); q.needsUpdate = true; return q; }; m.map = t('d'); m.normalMap = t('n'); m.color.set(0x5c8f66).multiplyScalar(3.1); m.roughness = 0.75; m.metalness = 0.3; aged(m, 1); } // tôle verte patinée
@@ -87,7 +88,7 @@ function plazaIndependance(w, x, z, rot) {
 
 export function placeLandmarks(w, loaded) {
   for (const { def, scene } of loaded) {
-    prepare(scene); scene.position.set(def.x, def.y ?? 0.62, def.z); scene.rotation.y = def.rot; w.group.add(scene); (w.landmarkScenes || (w.landmarkScenes = [])).push(scene);
+    prepare(scene); if (def.id === 'cathedrale') habilleCathedrale(w, scene); scene.position.set(def.x, def.y ?? 0.62, def.z); scene.rotation.y = def.rot; w.group.add(scene); (w.landmarkScenes || (w.landmarkScenes = [])).push(scene);
     if (def.collideWorld) w.addPoly(def.collideWorld);
     if (def.collideRound) { const [cx, cz, r] = def.collideRound, P = []; for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; P.push(cx + Math.cos(a) * r, cz + Math.sin(a) * r); } w.addPoly(P); }
     if (def.collideRot) { const r = def.collideRot, hx = r.w / 2, hy = r.d / 2, P = (a, b) => [r.cx + r.ax[0] * a + r.ay[0] * b, r.cz + r.ax[1] * a + r.ay[1] * b]; w.addPoly([...P(-hx, -hy), ...P(hx, -hy), ...P(hx, hy), ...P(-hx, hy)]); }

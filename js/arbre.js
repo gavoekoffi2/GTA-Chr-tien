@@ -155,7 +155,7 @@ export class Arbre {
   libre(b) { const w = this.G.world, n = 48, f = i => { i = (i % n + n) % n; if (this.cl[i]) return this.cl[i]; const q = i / n * 6.2832; let d = 1.2; while (d < 17) { const o = this.pt(Math.sin(q) * d, Math.cos(q) * d, _c); if (!w.free(o.x, o.z, 0.3)) break; d += 0.5; } return this.cl[i] = d; }, u = b / 6.2832 * n, i = Math.floor(u); return mix(f(i), f(i + 1), u - i); }
   // angle de départ d'un travelling circulaire (rayon r, balayage da), au plus près de l'angle voulu mais bien dégagé
   arc(r, da, veut) { let best = veut, bs = -1e9; for (let i = -12; i <= 12; i++) { const b = veut + i * 0.2618; let m = 1e9; for (let j = 0; j <= 4; j++) m = Math.min(m, this.libre(b + da * j / 4)); const s = Math.min(m - 0.4, r) / r - Math.abs(i) * 0.022; if (s > bs) { bs = s; best = b; } } return best; }
-  paillettes(n, r, h) { const X3 = this.G.route && this.G.route.fx; if (!X3) return; for (let i = 0; i < n; i++) { const a = R() * 6.283, d = r * Math.sqrt(R()), q = this.p; X3.souffle(q.x + Math.cos(a) * d, q.y + R() * h, q.z + Math.sin(a) * d, OR, { go: true, vy: 0.7 + R() * 0.7, s: 0.02 + R() * 0.025, gr: 0.25, m: 1.6, a: 0.9, g: -0.25 }); } }
+  paillettes(n, r, h) { const X3 = this.G.route && this.G.route.fx; if (!X3) return; for (let i = 0; i < n; i++) { const a = R() * 6.283, d = r * Math.sqrt(R()), q = this.p; X3.souffle(q.x + Math.cos(a) * d, q.y + R() * h, q.z + Math.sin(a) * d, OR, { lu: true, vy: 0.7 + R() * 0.7, s: 0.05 + R() * 0.06, gr: 0.03, m: 1.6, a: 0.9, g: -0.25 }); } }
 
   async arrose() {
     const A = this.A, G = this.G; if (this.film || A.eau === jour()) return;

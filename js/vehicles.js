@@ -187,20 +187,23 @@ export class Traffic {
       const v = new Vehicle(type, color, scene, o), two = v.isMoto; v.ai = { cruise: (two ? 8.8 : type === 'bus' || type === 'truck' ? 6.8 : 8) + rng() * 3.2 }; v.crew(two ? (rng() < 0.42 ? 2 : 1) : type === 'bus' ? 8 + (rng() * 14 | 0) : type === 'minibus' ? 4 + (rng() * 5 | 0) : type === 'taxi' ? 1 + (rng() * 4 | 0) : 1 + (rng() * 2.4 | 0)); this.cars.push(v); this.spawn(v, center, true);
     }
   }
+  // rue fermée le temps d'une scène : ceux qui sont dedans repartent d'ailleurs, les autres s'arrêtent au bord
+  ferme(x, z, r) { this.clos = { x, z, r }; const pp = { x, z }; for (const v of this.cars) for (let k = 0; k < 8 && Math.hypot(v.pos.x - x, v.pos.z - z) < r + 4; k++) this.spawn(v, pp, true); }
+  allure(v) { const c = this.clos, u = v.ai.cruise; if (!c) return u; const s = Math.sin(v.heading), k = Math.cos(v.heading), dx = c.x - v.pos.x, dz = c.z - v.pos.z, al = dx * s + dz * k, la = Math.abs(dx * k - dz * s); if (la > c.r || al < 0 || al > c.r + 34) return u; v.ai.wait = 0; return Math.min(u, Math.sqrt(6 * Math.max(0, al - Math.sqrt(c.r * c.r - la * la) - v.b.z1))); }
   // le champ de la caméra : rien n'apparaît sous les yeux du joueur
   seen(x, z) { const c = this.cam; if (!c) return false; const dx = x - c.position.x, dz = z - c.position.z, e = c.matrixWorld.elements, d = Math.hypot(dx, dz) || 1; return d < 170 && (-e[8] * dx - e[10] * dz) / d > 0.4; }
   spawn(v, c, jump) {
     const w = this.world, N = w.nodes; if (!this.ids || Math.abs(c.x - this.idc.x) + Math.abs(c.z - this.idc.z) > 40) { this.idc = { x: c.x, z: c.z }; this.ids = w.nodesNear(c.x, c.z, this.R).filter(i => w.comp[i] === w.mainComp && N[i].adj.some(e => e.cls <= 3)); }
     let ids = this.ids; if (!ids.length) ids = [w.nearestMain(c.x, c.z)];
     for (let k = 0; k < 24; k++) {
-      const a = ids[Math.random() * ids.length | 0], n = N[a], big = n.adj.some(e => e.cls <= 2), d = Math.hypot(n.x - c.x, n.z - c.z); if (k < 18 && !big && Math.random() < 0.8) continue; if (d < (jump ? 14 : 60) || (!jump && this.seen(n.x, n.z))) { if (k < 23) continue; }
+      const a = ids[Math.random() * ids.length | 0], n = N[a], big = n.adj.some(e => e.cls <= 2), d = Math.hypot(n.x - c.x, n.z - c.z); if (this.clos && k < 23 && Math.hypot(n.x - this.clos.x, n.z - this.clos.z) < this.clos.r + 14) continue; if (k < 18 && !big && Math.random() < 0.8) continue; if (d < (jump ? 14 : 60) || (!jump && this.seen(n.x, n.z))) { if (k < 23) continue; }
       if (k < 22 && this.cars.some(o => o !== v && Math.abs(o.pos.x - n.x) + Math.abs(o.pos.z - n.z) < 13)) continue; const e = this.nav.pick(a, -1); if (!e) continue; this.nav.start(v, a, e.to); v.speed = 5; return;
     }
   }
   update(dt, extraObstacles, pp) {
     const jump = !pp || !this.p0 || Math.abs(pp.x - this.p0.x) + Math.abs(pp.z - this.p0.z) > 90; if (pp) this.p0 = { x: pp.x, z: pp.z };
     const obs = extraObstacles.slice(); for (const c of this.cars) c.obs(obs);
-    for (const v of this.cars) { if (pp) { const d = Math.hypot(v.pos.x - pp.x, v.pos.z - pp.z); if (d > this.R * 1.25 || (jump && d > this.R * 0.5)) this.spawn(v, pp, jump); } this.nav.step(v, dt, obs, v.ai.cruise); }
+    for (const v of this.cars) { if (pp) { const d = Math.hypot(v.pos.x - pp.x, v.pos.z - pp.z); if (d > this.R * 1.25 || (jump && d > this.R * 0.5)) this.spawn(v, pp, jump); } this.nav.step(v, dt, obs, this.allure(v)); }
     // dernier recours : deux carrosseries qui se touchent s'écartent, la plus légère cède
     const C = this.cars; for (let i = 0; i < C.length; i++) for (let j = i + 1; j < C.length; j++) {
       const p = C[i], q = C[j], X = q.pos.x - p.pos.x, Z = q.pos.z - p.pos.z, far = p.b.z1 + q.b.z1 + 1; if (X * X + Z * Z > far * far) continue; const ps = Math.sin(p.heading), pc = Math.cos(p.heading), qs = Math.sin(q.heading), qc = Math.cos(q.heading); let best = 0, bx = 0, bz = 0;

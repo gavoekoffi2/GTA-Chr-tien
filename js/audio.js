@@ -1,6 +1,7 @@
 // Sons du jeu : stations de radio (comme dans les jeux en monde ouvert), ambiance de la ville, moteur, klaxon.
 import { S, L, save } from './state.js';
 import { sonsDuStade } from './tribune.js';
+import { Chorale } from './voix.js';
 
 const KM = 'Kevin MacLeod', OH = 'Open Hymnal';
 export const STATIONS = [
@@ -105,6 +106,7 @@ export const audio = {
     if (ctx && ctx.state === 'suspended') ctx.resume(); for (const [f, t0, d] of seq) this.beep(f, t0, d, 0.11);
   },
   noise(t0, dur, vol, f0, f1, type = 'lowpass') { if (!ctx || !this.enabled()) return; const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), t = ctx.currentTime + t0; s.buffer = noiseBuf; s.loop = true; f.type = type; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(f).connect(g).connect(master); s.start(t, Math.random()); s.stop(t + dur + 0.1); },
+  chorale(leger) { if (!ctx || !this.enabled()) return null; return new Chorale(ctx, master, { leger }); }, // les choristes de l'église (voix.js)
   thunder(delay = 0.5) { this.noise(delay, 0.35, 1.1, 2400, 300); this.noise(delay + 0.12, 3.4, 1.5, 420, 45); this.noise(delay + 0.9, 2.6, 0.9, 200, 40); },
   shutter() { this.noise(0, 0.05, 0.9, 5000, 2500, 'bandpass'); this.noise(0.09, 0.06, 0.7, 3800, 1800, 'bandpass'); },
   boom() { this.noise(0.12, 0.9, 0.55, 500, 60); this.noise(0.3, 0.7, 0.16, 7000, 3000, 'highpass'); },

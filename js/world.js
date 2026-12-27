@@ -11,6 +11,7 @@ import { Rue } from './rue.js';
 import { decorate } from './citylife.js';
 import { preloadLandmarks, placeLandmarks, clearZones } from './landmarks.js';
 import { Stade } from './stade.js';
+import { chercheEglise, batirEglise, batirContour } from './eglise.js';
 
 export const WIDTH = [14, 11, 9, 7, 4.5, 2.5];
 export const CITIES = {
@@ -295,7 +296,8 @@ export class World {
     this.fuelSpots = (d.fuel || []).map(f => { let dx = f[2] - f[0], dz = f[3] - f[1]; const l = Math.hypot(dx, dz); if (l > 0.5) { dx /= l; dz /= l; } else dx = dz = 0; return [f[0] + dx * 4, f[1] + dz * 4]; });
     this.chantier = true; this.stade = new Stade(this);
     this.buildRoads();
-    this.buildBuildings();
+    this.egl = chercheEglise(this); this.buildBuildings();
+    if (this.egl) (this.egl.contour ? batirContour(this, this.egl.contour, outset) : batirEglise(this, this.egl, outset)); else { const c = this.models.find(m => m.def.replaces === 'church').def, r = c.rot; this.parvis = { x: c.x + Math.sin(r) * 20, z: c.z + Math.cos(r) * 20, h: r, l: 15.4, y: 26 }; }
     this.stade.pose();
     this.setupPois();
     this.props();
@@ -358,7 +360,7 @@ export class World {
     for (const b of this.data.b) {
       if (b === this.stade.bat) continue; // l'enceinte du stade est construite à part
       const lv = b[0], kind = b[1], n = (b.length - 2) / 2, p = new Array(n * 2);
-      for (let i = 0; i < n * 2; i++) p[i] = b[i + 2] / 10; if (!this.degage(p)) { this.otes = (this.otes || 0) + 1; continue; }
+      for (let i = 0; i < n * 2; i++) p[i] = b[i + 2] / 10; if (this.egl && (this.egl.contour ? b === this.egl.contour : this.egl.mord(p))) continue; if (!this.degage(p)) { this.otes = (this.otes || 0) + 1; continue; }
       let ar = 0, cx = 0, cz = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n; ar += p[i * 2] * p[j * 2 + 1] - p[j * 2] * p[i * 2 + 1]; cx += p[i * 2]; cz += p[i * 2 + 1]; }
       ar = Math.abs(ar / 2); cx /= n; cz /= n;
       if (this.fuelSpots.some(f => Math.hypot(f[0] - cx, f[1] - cz) < 13 + Math.sqrt(ar) * 0.5)) continue;
@@ -418,6 +420,7 @@ export class World {
       const lab = LABEL[k]; let lines = (cfg.en ? lab[1] : lab[0]).slice();
       if (k === 'landmark') lines = [L(cfg.landmark).toUpperCase(), this.cityName().toUpperCase() + ' — ' + L(cfg.country).toUpperCase()];
       else if (o.n && k !== 'home' && k !== 'orphanage' && k !== 'park') lines = [o.n.toUpperCase()].concat(k === 'church' ? [this.T('« Jésus-Christ est Seigneur »', '"Jesus Christ is Lord"')] : k === 'station' ? [this.T('VOYAGES VERS LES AUTRES VILLES', 'TRAVEL TO OTHER CITIES')] : []);
+      if (k === 'church' && this.egl && !this.egl.contour) { const E = this.egl, bout = s => { let n = 0; for (let d = 1; d < 9; d++) { const p = E.P(s * (E.W / 2 + d), 0, 4.4); if (!this.free(p[0], p[2], 0.4) || this.onRoad(p[0], p[2])) break; n = d; } return n; }, a = bout(1), b = bout(-1), s = a >= b ? 1 : -1, n = Math.max(a, b, 3.4), l = Math.min(7.5, n), p = E.P(s * (E.W / 2 + 0.4 + l / 2), 0, 4.4); this.board(lines, p[0], p[2], E.h, l, l * 0.26, 3.4, { bg: lab[2], h: lines.length > 1 ? 150 : 96 }); continue; }
       const bx = x + Math.sin(face) * 1.4, bz = z + Math.cos(face) * 1.4;
       this.board(lines, bx, bz, face + Math.PI, k === 'home' ? 3.6 : 8.5, lines.length > 1 ? 2.1 : 1.4, 4.6, { bg: lab[2], h: lines.length > 1 ? 150 : 96 });
     }
@@ -431,7 +434,7 @@ export class World {
     this.pois.altar = this.pois.church;
     this.homeSpot = this.pois.home;
     // clocher et croix sur l'église (sauf si l'église réelle est modélisée)
-    if (!this.models.some(m => m.def.replaces === 'church')) {
+    if (!this.egl && !this.models.some(m => m.def.replaces === 'church')) {
     const cb = this.nearestBuilding(ch.cx, ch.cz, b => b.ar > 80) || { cx: ch.cx, cz: ch.cz, h: 9 };
     const w = this.bk('plaster:#f4f0e6'), H = cb.h + 11; w.sides(cb.cx - 2.4, 0, cb.cz - 2.4, cb.cx + 2.4, H, cb.cz + 2.4, 4, 4);
     this.bk('tin:#8e2f25').hip(cb.cx - 2.8, cb.cz - 2.8, cb.cx + 2.8, cb.cz + 2.8, H, 5.5);

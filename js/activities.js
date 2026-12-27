@@ -13,6 +13,7 @@ import { rng32 } from './world.js';
 import { buildCar, buildMoto } from './cars.js';
 import { temps } from './fruits.js';
 import { Tirs } from './tirs.js';
+import { Choeur } from './choeur.js';
 import { defi, trace, detrace } from './defi.js';
 
 export const STOP = { stop: true };
@@ -59,16 +60,9 @@ export const ACTS = [
   { id: 'race', at: 'landmark', icon: '🏁', color: '#2f7fd6', name: ['Course de moto', 'Motorbike race'], desc: ['Traverse la ville d’un point de contrôle à l’autre avant la fin du chrono. Prudence avec les piétons !', 'Ride through the city from checkpoint to checkpoint before the clock runs out. Mind the pedestrians!'], rec: 'time', reward: ['jusqu’à 1 500 F', 'up to 1,500 F'] },
   { id: 'ambulance', at: 'hospital', icon: '🚑', color: '#c62828', name: ['Ambulancier', 'Paramedic'], desc: ['Prends l’ambulance et ramène 3 blessés à l’hôpital le plus vite possible. « J’étais malade, et vous m’avez visité. »', 'Take the ambulance and bring 3 injured people to the hospital as fast as you can. "I was sick, and ye visited me."'], rec: 'count', reward: ['500 F par patient', '500 F per patient'] },
   { id: 'penalty', at: 'stadium', icon: '⚽', color: '#1d7a46', name: ['Tirs au but', 'Penalty shoot-out'], desc: ['5 tirs face au gardien, devant tout le stade. Reste appuyé pour viser, relâche au bon moment… et feinte : il lit ton regard !', '5 shots against the keeper, in front of the whole stadium. Hold to aim, release at the right moment… and fake him out: he reads your eyes!'], rec: 'pts', reward: ['100 F par but, 50 F par cible dorée', '100 F per goal, 50 F per golden ring'] },
-  { id: 'choir', at: 'church', icon: '🎵', color: '#8a3d7a', name: ['Chorale de l’église', 'Church choir'], desc: ['Chante avec la chorale : appuie sur les notes au bon moment (D F J K ou touche l’écran).', 'Sing with the choir: hit the notes on time (D F J K or tap the screen).'], rec: 'score', reward: ['Foi + argent', 'Faith + money'] },
+  { id: 'choir', at: 'church', icon: '🎵', color: '#8a3d7a', name: ['Chorale de l’église', 'Church choir'], desc: ['Chante « Saint, saint, saint » avec la chorale, devant l’église : touche les notes au bon moment, et tout le quartier s’arrête pour écouter.', 'Sing “Holy, holy, holy” with the choir in front of the church: hit the notes on time, and the whole street stops to listen.'], rec: 'score', reward: ['Foi + argent', 'Faith + money'] },
   { id: 'quiz', at: 'school', icon: '📖', color: '#d98a00', name: ['Quiz éclair', 'Lightning quiz'], desc: ['8 versets, 12 secondes chacun : retrouve la bonne référence biblique.', '8 verses, 12 seconds each: find the right Bible reference.'], rec: 'score', reward: ['Sagesse + 60 F par réponse', 'Wisdom + 60 F per answer'] },
   { id: 'clean', at: 'park', icon: '🧹', color: '#0d6f73', name: ['Grand nettoyage', 'Big clean-up'], desc: ['Ramasse 12 déchets dans le quartier en 2 min 30. « La terre appartient à l’Éternel. »', 'Pick up 12 pieces of rubbish in 2 min 30. "The earth is the LORD’s."'], rec: 'time', reward: ['600 F', '600 F'] },
-];
-const LYRICS = [
-  ['Louez l’Éternel ! Louez Dieu dans son sanctuaire !', 'Praise ye the LORD. Praise God in his sanctuary!'],
-  ['Saint, saint, saint est l’Éternel des armées !', 'Holy, holy, holy, is the LORD of hosts!'],
-  ['Toute la terre est pleine de sa gloire !', 'The whole earth is full of his glory!'],
-  ['Chantez à l’Éternel un cantique nouveau !', 'O sing unto the LORD a new song!'],
-  ['Que tout ce qui respire loue l’Éternel !', 'Let every thing that hath breath praise the LORD!'],
 ];
 
 // fantôme : ton meilleur passage du jour, translucide et doré
@@ -213,31 +207,7 @@ export class Activities {
   act_penalty(A) { return new Tirs(this, A.rng).jouer(A); }
 
   // ---------- 🎵 chorale ----------
-  async act_choir(A) {
-    const ov = overlay(), g = ov.g, cv = ov.cv; ui.busy++; const LANES = ['KeyD', 'KeyF', 'KeyJ', 'KeyK'], COLS = ['#ef5b6b', '#f5c542', '#5fb7f0', '#6fcf7a'], notes = [], DUR = 40, FALL = 1.7;
-    for (let k = 0, tt = 2.2; tt < DUR; k++, tt += 0.62) { if (k % 8 === 7) continue; notes.push({ t: tt, lane: (k * 7 + (k >> 2)) % 4, hit: 0 }); if (k % 11 === 5) notes.push({ t: tt, lane: ((k * 7 + (k >> 2)) + 2) % 4, hit: 0 }); }
-    let time = 0, perfect = 0, good = 0, miss = 0, streak = 0, flash = [0, 0, 0, 0], fb = '', fbT = 0;
-    const press = lane => { flash[lane] = 0.15; let best = null, bd = 0.2; for (const n of notes) if (!n.hit && n.lane === lane && Math.abs(n.t - time) < bd) { bd = Math.abs(n.t - time); best = n; } if (best) { best.hit = 1; if (bd < 0.08) { perfect++; fb = L(['Parfait !', 'Perfect!']); } else { good++; fb = L(['Bien !', 'Good!']); } streak++; fbT = 0.5; } else { streak = 0; } };
-    const onKey = e => { const i = LANES.indexOf(e.code); if (i >= 0 && !e.repeat) { press(i); e.preventDefault(); } }; addEventListener('keydown', onKey);
-    cv.onpointerdown = e => { const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width; press(Math.max(0, Math.min(3, Math.floor((x - 0.25) / 0.125)))); };
-    audio.playOnce('holy_holy_holy');
-    try {
-      await this.until(dt => {
-        time += dt; const W = cv.width, H = cv.height, lx = W * 0.25, lw = W * 0.125, hy = H * 0.82;
-        const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#2b1236'); bg.addColorStop(1, '#0f1c2d'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
-        g.fillStyle = 'rgba(245,197,66,0.08)'; g.beginPath(); g.moveTo(W / 2, 0); g.lineTo(W * 0.15, H); g.lineTo(W * 0.85, H); g.fill();
-        for (let i = 0; i < 4; i++) { g.fillStyle = flash[i] > 0 ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.05)'; g.fillRect(lx + i * lw + 3, 0, lw - 6, H); flash[i] = Math.max(0, flash[i] - dt); g.strokeStyle = COLS[i]; g.lineWidth = 5; g.beginPath(); g.arc(lx + i * lw + lw / 2, hy, lw * 0.3, 0, 7); g.stroke(); g.fillStyle = '#fff'; g.font = `bold ${lw * 0.2}px Arial`; g.textAlign = 'center'; g.fillText('DFJK'[i], lx + i * lw + lw / 2, hy + lw * 0.07); }
-        for (const n of notes) { if (n.hit) continue; const dtn = n.t - time; if (dtn < -0.2) { n.hit = 2; miss++; streak = 0; fb = L(['Raté', 'Miss']); fbT = 0.4; continue; } if (dtn > FALL) continue; const y = hy - dtn / FALL * hy; g.fillStyle = COLS[n.lane]; g.beginPath(); g.arc(lx + n.lane * lw + lw / 2, y, lw * 0.26, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,0.6)'; g.beginPath(); g.arc(lx + n.lane * lw + lw / 2 - lw * 0.07, y - lw * 0.07, lw * 0.08, 0, 7); g.fill(); }
-        g.fillStyle = '#f5c542'; g.font = `italic ${H * 0.038}px Georgia`; g.textAlign = 'center'; g.fillText(L(LYRICS[Math.floor(time / 8) % LYRICS.length]), W / 2, H * 0.08);
-        g.fillStyle = '#fff'; g.font = `bold ${H * 0.035}px Arial`; g.textAlign = 'left'; g.fillText(`✨ ${perfect}  👍 ${good}  ✖ ${miss}   🔥 ${streak}`, W * 0.03, H * 0.95); if (A.defi) { g.textAlign = 'right'; g.fillText(`⚔ ${A.defi.nom} ${A.defi.v} %  ·  ${Math.round((perfect + good * 0.6) / notes.length * 100)} %`, W * 0.97, H * 0.95); }
-        g.fillStyle = 'rgba(255,255,255,0.25)'; g.fillRect(W * 0.03, H * 0.13, W * 0.18, 8); g.fillStyle = '#f5c542'; g.fillRect(W * 0.03, H * 0.13, W * 0.18 * Math.min(1, time / (DUR + 1)), 8);
-        if (fbT > 0) { fbT -= dt; g.fillStyle = '#fff'; g.font = `bold ${H * 0.06}px Arial`; g.textAlign = 'center'; g.fillText(fb, W / 2, H * 0.5); }
-        return time > DUR + 1.2;
-      });
-    } finally { removeEventListener('keydown', onKey); ov.close(); ui.busy = Math.max(0, ui.busy - 1); audio.stopOnce(); }
-    const total = notes.length, acc = (perfect + good * 0.6) / total, pct = Math.round(acc * 100);
-    return pct >= 25 ? { ok: true, money: Math.round(perfect * 10 + good * 5), stats: { faith: Math.round(acc * 14) }, rec: this.record('choir', pct, false), val: pct, text: `${pct} %` } : { ok: false, text: `${pct} %` };
-  }
+  act_choir(A) { return new Choeur(this, A.rng).jouer(A); }
 
   // ---------- événements imprévus dans la rue ----------
   clearEvent() { const e = this.event; if (!e) return; for (const n of e.npcs) this.G.crowd.removeStatic(n); for (const o of e.objs) this.G.scene.remove(o); if (e.car) e.car.dispose(); this.event = null; if (!this.active) this.targets = []; }

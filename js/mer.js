@@ -187,7 +187,7 @@ export class Mer {
 
   // la lampe-tempête : elle balance avec la coque et éclaire ceux qui sont à bord
   lampe(dt, cam) {
-    const F = Z.zFeu.value, b = this.b, G = this.G, n = G.night || 0; if (G.cinema.feu) return; if (n < 0.03 || D(b.pos, cam.position) > 150) { if (!G.cinema.feuA) F.w = 0; return; }
+    const F = Z.zFeu.value, b = this.b, G = this.G, n = G.night || 0; if (G.cinema.feu || G.scenique) return; if (n < 0.03 || D(b.pos, cam.position) > 150) { if (!G.cinema.feuA) F.w = 0; return; }
     b.mesh.updateMatrixWorld(); b.mesh.localToWorld(_v.set(0.3, 1.42, -2.6)); const d = G.cinema.dlg, k = d && d.veh === b && d.look ? 1 : 0; if (k) { _v.copy(d.look).lerp(cam.position, 0.5); _v.y += 0.3; }
     if (F.w === 0 || Math.hypot(F.x - _v.x, F.z - _v.z) > 9) F.set(_v.x, _v.y, _v.z, 0.01); const q = Math.min(1, dt * (k || this.lk ? 3 : 30)); this.lk = k; F.x += (_v.x - F.x) * q; F.y += (_v.y - F.y) * q; F.z += (_v.z - F.z) * q; F.w = n * (k ? 5 : 11) * (0.93 + 0.07 * Math.sin(G.time * 11) * Math.sin(G.time * 7.3 + 1));
   }
