@@ -98,6 +98,12 @@ export function makeMarker(color = 0xf5c542, beam = true) {
     const r = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2), new THREE.MeshBasicMaterial({ map: ringTex(), color, transparent: true, opacity: 0.75, depthWrite: false, toneMapped: false })); r.rotation.x = -Math.PI / 2; r.position.y = 0.09; g.add(r); }
   g.traverse(o => o.layers.set(1)); g.userData.dia = d; return g; // calque 1 : masqué pendant les plans filmés et les photos
 }
+// grand rayon de lumière au-dessus d'une mission : on le voit de loin, par-dessus les toits, et il s'efface quand on arrive
+const phareGeo = new THREE.CylinderGeometry(1, 1, 110, 20, 1, true).translate(0, 55, 0);
+let _phareTex;
+function phareTex() { if (_phareTex) return _phareTex; const cv = document.createElement('canvas'); cv.width = 4; cv.height = 128; const g = cv.getContext('2d'), gr = g.createLinearGradient(0, 128, 0, 0); gr.addColorStop(0, 'rgba(255,255,255,.95)'); gr.addColorStop(0.45, 'rgba(255,255,255,.7)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 4, 128); return _phareTex = new THREE.CanvasTexture(cv); }
+export function makePhare(color) { const m = new THREE.Mesh(phareGeo, new THREE.MeshBasicMaterial({ map: phareTex(), color, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, toneMapped: false, fog: false })); m.layers.set(1); return m; }
+export function reglePhare(m, d) { m.material.opacity = 0.7 * THREE.MathUtils.smoothstep(d, 14, 70); m.visible = m.material.opacity > 0.01; const r = Math.max(0.8, Math.min(5, d * 0.008)); m.scale.set(r, 1, r); }
 export function makeItem(color = 0xf5c542) {
   const g = new THREE.Group();
   const m = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.52, 0.16), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.55, roughness: 0.5 })); m.position.y = 1.0; m.castShadow = true; g.add(m);

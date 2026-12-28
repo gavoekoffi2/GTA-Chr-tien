@@ -3,7 +3,7 @@ import { S, L, save } from './state.js';
 import { ui, T } from './ui.js';
 import { MISSIONS, WALK_MISSIONS, VERSES, GRADES } from './content.js';
 import { CITIES } from './world.js';
-import { makeMarker, makeItem } from './npc.js';
+import { makeMarker, makeItem, makePhare, reglePhare } from './npc.js';
 import { audio } from './audio.js';
 import { makeIcon, scaleIcon } from './activities.js';
 import { pulse } from './pulse.js';
@@ -36,7 +36,7 @@ export class Missions {
     for (const def of this.available()) {
       const p = this.at(def.at, { dx: def.dx, dz: def.dz });
       const o = { def, x: p.x, z: p.z, npc: null, marker: makeMarker(def.mode === 'walk' ? 0xf5c542 : 0x5fb7f0) };
-      o.icon = makeIcon(def.mode === 'walk' ? '✝' : '☀', def.mode === 'walk' ? '#d9a520' : '#2f8fd6'); o.icon.position.y = 5.2; o.marker.add(o.icon);
+      o.icon = makeIcon(def.mode === 'walk' ? '✝' : '☀', def.mode === 'walk' ? '#d9a520' : '#2f8fd6'); o.icon.position.y = 5.2; o.marker.add(o.icon); o.marker.add(o.phare = makePhare(def.mode === 'walk' ? 0xffb300 : 0x0a7dff));
       o.marker.position.set(p.x, 0, p.z); this.G.scene.add(o.marker); this.offers.push(o);
     }
     await Promise.all(this.offers.slice().reverse().map(async o => { const def = o.def, poi = this.world.poi(def.at); if (!def.giver) return; const npc = await this.G.crowd.addStatic(def.giver, o.x, o.z, Math.atan2(o.x - poi.cx, o.z - poi.cz), def.ganim, def.gname); if (gen !== this.gen || !this.offers.includes(o)) { this.G.crowd.removeStatic(npc); return; } o.npc = npc; o.x = npc.x; o.z = npc.z; o.marker.position.set(npc.x, 0, npc.z); }));
@@ -51,7 +51,10 @@ export class Missions {
     if (this.offers.length) { const b = this.offers[0]; return { title: t('cityNext'), text: L(b.def.title), x: b.x, z: b.z }; }
     return { title: this.world.cityName(), text: t('allDone') };
   }
-  nearOffer() { if (this.active) return null; const pp = this.G.player.pos; for (const o of this.offers) if ((o.npc || !o.def.giver) && Math.hypot(o.x - pp.x, o.z - pp.z) < 3.2) return o; return null; }
+  // depuis la selle, on s'arrête à côté et la mission commence : pas besoin de descendre d'abord
+  nearOffer() { const pl = this.G.player, v = pl.vehicle; if (this.active || (v && (pl.passenger || v.mer || Math.abs(v.speed) > 4))) return null; const pp = pl.pos, r = v ? 6.5 : 3.2; for (const o of this.offers) if ((o.npc || !o.def.giver) && Math.hypot(o.x - pp.x, o.z - pp.z) < r) return o; return null; }
+  // épingles des cartes : les missions de la ville, puis la gare quand la suite est ailleurs
+  points() { return this.active ? [] : this.offers.map(o => ({ x: o.x, z: o.z, ch: o.def.mode === 'walk' ? '✝' : '☀', col: o.def.mode === 'walk' ? '#f5c542' : '#5fb7f0', name: L(o.def.title), mode: o.def.mode })); }
 
   wait(check) { return new Promise((resolve, reject) => { this.waiters.push({ check, resolve, reject }); }); }
   cancel() { if (!this.active) return; const w = this.waiters; this.waiters = []; this.cancelled = true; for (const x of w) x.reject(CANCEL); }
@@ -129,7 +132,10 @@ export class Missions {
     const ws = this.waiters.slice();
     for (const w of ws) { let r; try { r = w.check(dt); } catch (e) { r = false; } if (r) { const i = this.waiters.indexOf(w); if (i >= 0) this.waiters.splice(i, 1); w.resolve(r); } }
     const bob = Math.sin(this.time * 3) * 0.12;
-    for (const o of this.offers) { if (o.icon && o.marker.visible) { o.icon.position.y = 5.2 + bob; scaleIcon(o.icon, this.G.player.cam); } o.marker.userData.dia.position.y = 2.5 + bob; o.marker.userData.dia.rotation.y += dt * 2; if (o.npc) o.marker.position.set(o.npc.x, 0, o.npc.z); }
+    const G = this.G, but = this.active ? null : G.gpsTarget || this.idleGoal();
+    for (const o of this.offers) { if (o.icon && o.marker.visible) { const pp = G.player.pos, d = Math.hypot(o.x - pp.x, o.z - pp.z), suivi = d > 25 && but.x !== undefined && Math.hypot(o.x - but.x, o.z - but.z) < 4; o.icon.position.y = 5.2 + bob; scaleIcon(o.icon, G.player.cam);
+      if (suivi) { const e = Math.min(d, 900); o.icon.material.opacity = 0.95; o.icon.scale.setScalar(Math.max(2.4, e * 0.105)); o.icon.position.y = 4 + e * 0.085; } o.icon.material.depthTest = !suivi; // la mission suivie reste visible par-dessus les maisons
+      reglePhare(o.phare, Math.hypot(o.x - this.G.player.pos.x, o.z - this.G.player.pos.z)); } o.marker.userData.dia.position.y = 2.5 + bob; o.marker.userData.dia.rotation.y += dt * 2; if (o.npc) o.marker.position.set(o.npc.x, 0, o.npc.z); }
     for (const it of this.items) { it.mesh.userData.box.position.y = 1 + bob; it.mesh.userData.box.rotation.y += dt * 2.5; }
   }
   dispose() { this.cancel(); this.clearOffers(); for (const it of this.items) this.G.scene.remove(it.mesh); this.items = []; }
