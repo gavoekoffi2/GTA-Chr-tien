@@ -30,7 +30,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0}
 .big.gold{background:linear-gradient(#f9d766,#e0a91f);color:#221a05;border-color:#fff3}
 .big.ghost{background:transparent}
 .round{width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.16);font-size:26px;line-height:1}
-.sidepanel{position:fixed;right:0;top:0;bottom:0;width:min(360px,92vw);background:var(--glass);backdrop-filter:blur(10px);padding:22px;display:flex;flex-direction:column;gap:10px;z-index:25;overflow:auto}
+.sidepanel{position:fixed;right:0;top:0;bottom:0;width:min(360px,92vw);background:var(--glass);backdrop-filter:blur(10px);padding:22px 22px 74px;display:flex;flex-direction:column;gap:10px;z-index:25;overflow:auto}
 .sidepanel h2{margin:0 0 4px;font-family:Georgia,serif;color:var(--gold)}
 .sidepanel label{font-size:12px;text-transform:uppercase;letter-spacing:.1em;opacity:.7;margin-top:8px}
 .sidepanel input{padding:12px;border-radius:10px;border:1px solid #fff3;background:#0006;color:#fff;font:inherit;user-select:text;-webkit-user-select:text}
