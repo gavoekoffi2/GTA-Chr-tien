@@ -3,6 +3,9 @@ import * as THREE from 'three';
 const ESSAIS = 5, ici = new URL('./', location.href.split(/[?#]/)[0]).href, demande = window.fetch.bind(window);
 const patience = i => new Promise(ok => { const fin = () => { clearTimeout(t); removeEventListener('online', fin); ok(); }, t = setTimeout(fin, Math.min(8000, 700 * 2 ** i)); addEventListener('online', fin); });
 
+// laisse la main au navigateur un instant : dessin, toucher, défilement
+export const souffle = () => new Promise(ok => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); ok(); }; c.port2.postMessage(0); });
+
 window.fetch = async (q, o) => {
   if (((o && o.method) || q.method || 'GET') !== 'GET' || !new URL(q.url || q, location.href).href.startsWith(ici)) return demande(q, o);
   for (let i = 0; ; i++) {

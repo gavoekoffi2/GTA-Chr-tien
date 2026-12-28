@@ -84,7 +84,8 @@ python3 -m http.server 8000
 ```
 
 Puis ouvrir `http://localhost:8000`. Il peut aussi être publié tel quel sur GitHub Pages.
-À chaque envoi, `tools/site.py` prépare le site publié : il calcule un numéro de version et l'empreinte de chaque fichier, lus par `sw.js`.
+À chaque envoi, `tools/site.py` prépare le site publié : il calcule un numéro de version et l'empreinte de chaque fichier, lus par `sw.js`. Il regroupe aussi le code en un seul fichier (esbuild).
+Les versions rapides à télécharger (`assets/leger/`) sont écrites par `tools/leger.py`, à relancer si un personnage, une animation, un monument ou une matière du sol change.
 
 ## Commandes
 

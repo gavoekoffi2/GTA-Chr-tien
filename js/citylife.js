@@ -19,7 +19,7 @@ function mergeGeo(parts) { // fusion de géométries (position, normale, uv)
 const tr = (g, x, y, z, rx = 0, ry = 0, rz = 0) => { g.rotateX(rx); g.rotateZ(rz); g.rotateY(ry); g.translate(x, y, z); return g; };
 const pip = (p, x, z) => { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if ((p[i + 1] > z) !== (p[j + 1] > z) && x < (p[j] - p[i]) * (z - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) c = !c; return c; };
 
-export function decorate(w) {
+export function* decorate(w) {
   const rng = w.rng, q = w.q, K = q === 'low' ? 0.35 : q === 'medium' ? 0.65 : 1, afr = !w.cfg.style;
   // réservation de l'espace pour éviter les objets superposés
   const grid = new Map(), ck = (x, z) => Math.floor(x / 6) + ',' + Math.floor(z / 6);
@@ -40,7 +40,7 @@ export function decorate(w) {
   if (afr) {
     const kinds = ['cream', 'block', 'ochre', 'green'], H = 2.4, T = 0.11, top = w.bk('flat:#b9b1a2');
     const built = (x, z, nx, nz) => { for (const d of [5, 10, 16, 23]) if (w.segDist(x + nx * d, z + nz * d, 3.5) < 3.5) return true; return false; };
-    for (const E of edges) {
+    for (const E of edges) { yield;
       if (E.e.cls < 3 || E.e.cls > 4 || E.l < 16) continue;
       for (const side of [1, -1]) {
         const nx = -E.dz * side, nz = E.dx * side, off = E.e.w / 2 + 3.4; let start = -1, last = -1; const kind = kinds[rng() * (rng() < 0.6 ? 2 : 4) | 0];
@@ -68,7 +68,7 @@ export function decorate(w) {
 
   // ---------- poteaux et fils électriques ----------
   const poles = [], wire = [];
-  for (const E of edges) {
+  for (const E of edges) { yield;
     if (E.e.cls > 3 || E.l < 34) continue; const side = (E.n.x * 7 + E.n.z * 13 | 0) % 2 ? 1 : -1, nx = -E.dz * side, nz = E.dx * side, off = E.e.w / 2 + 0.75; let prev = null;
     for (let s = 5; s <= E.l - 4; s += 36) { const x = E.n.x + E.dx * s + nx * off, z = E.n.z + E.dz * s + nz * off; if (!w.free(x, z, 0.5) || !claim(x, z, 0.35)) { prev = null; continue; } const p = [x, 0, z, Math.atan2(E.dx, E.dz)]; poles.push(p);
       if (prev) for (const o of [-0.5, 0, 0.5]) { const ax = prev[0] + nx * o, az = prev[2] + nz * o, bx = x + nx * o, bz = z + nz * o; for (let k = 0; k < 5; k++) { const t0 = k / 5, t1 = (k + 1) / 5, sag = t => 7.75 - 0.55 * 4 * t * (1 - t); wire.push(ax + (bx - ax) * t0, sag(t0), az + (bz - az) * t0, ax + (bx - ax) * t1, sag(t1), az + (bz - az) * t1); } }
@@ -93,7 +93,7 @@ export function decorate(w) {
     for (const E of near) { if (left <= 0) break; const c = Math.min(left, 3 + (rng() * 5 | 0)); row(E, 3 + rng() * Math.max(1, E.l - 9), rng() < 0.5 ? 1 : -1, c); left -= c; }
     for (let i = 0; i < near.length * 3 && lc > 0; i++) { const E = pick(near), t = pick(L.filter(t => DIM[t])); if (E.l > 14 && bay(E, 6 + rng() * (E.l - 12), rng() < 0.5 ? 1 : -1, t, tint(t))) lc--; }
   }
-  for (const E of edges) {
+  for (const E of edges) { yield;
     if (E.e.cls > 2) { if (E.e.cls === 3 && E.l > 20) { if (rng() < 0.16 * (afr ? 1 : 0.3) && nM < maxM) row(E, 4 + rng() * (E.l - 10), rng() < 0.5 ? 1 : -1, 1 + (rng() * 2 | 0)); if (rng() < (afr ? 0.1 : 0.5) && nC < maxC * 1.2) { const t = kind(); if (t !== 'truck') bay(E, 7 + rng() * (E.l - 14), rng() < 0.5 ? 1 : -1, t, tint(t)); } } continue; }
     for (let s = 8; s < E.l - 8; s += 16) { const r = rng(), side = rng() < 0.5 ? 1 : -1; if (r < pM) row(E, s, side, 1 + (rng() * 4 | 0)); else if (r < pM + pC) { const t = kind(); bay(E, s, side, t, tint(t)); } }
   }
@@ -105,10 +105,10 @@ export function decorate(w) {
   const pose = (E, s, side, k, o = {}) => { // au bord du trottoir, face à la rue
     const nx = -E.dz * side, nz = E.dx * side, [hx, hz] = EMPRISE[k], off = E.e.w / 2 + (o.recul ?? 1.35) + hz, x = E.n.x + E.dx * s + nx * off, z = E.n.z + E.dz * s + nz * off; if (nearPoi(x, z, 7)) return false; for (const t of [-hx, 0, hx]) if (!w.free(x + E.dx * t, z + E.dz * t, hz + 0.15) || w.onRoad(x + E.dx * t + nx * 0.3, z + E.dz * t + nz * 0.3)) return false; if (!claim(x, z, Math.max(hx, hz))) return false;
     R.add(k, x, z, Math.atan2(-nx, -nz) + (o.a || 0), o); return [x, z]; };
-  for (const E of edges) { const dn = DN(E) * FD; if (!dn) continue; for (let s = 6; s < E.l - 5; s += 11) { if (rng() > dn || nP >= maxP) continue; let k = sorte(); for (let t = 0; t < 4 && !loin(k, E.n.x + E.dx * s, E.n.z + E.dz * s, k === 'parasol' ? 26 : 48); t++) k = sorte(); const side = rng() < 0.5 ? 1 : -1, q = k === 'kios' ? k + nK % 4 : k, c = k === 'kios' ? KC[rng() * KC.length | 0] : PC[rng() * PC.length | 0], P = pose(E, s, side, q, { c }); if (!P) continue; nP++; note(k, P[0], P[1]); if (k === 'kios') nK++;
+  for (const E of edges) { yield; const dn = DN(E) * FD; if (!dn) continue; for (let s = 6; s < E.l - 5; s += 11) { if (rng() > dn || nP >= maxP) continue; let k = sorte(); for (let t = 0; t < 4 && !loin(k, E.n.x + E.dx * s, E.n.z + E.dz * s, k === 'parasol' ? 26 : 48); t++) k = sorte(); const side = rng() < 0.5 ? 1 : -1, q = k === 'kios' ? k + nK % 4 : k, c = k === 'kios' ? KC[rng() * KC.length | 0] : PC[rng() * PC.length | 0], P = pose(E, s, side, q, { c }); if (!P) continue; nP++; note(k, P[0], P[1]); if (k === 'kios') nK++;
     if (k === 'kios' || k === 'cafet') { if (rng() < 0.55) pose(E, s + 2.1, side, 'caisses', { c: PC[rng() * 6 | 0], gens: '', recul: 1.6 }); if (rng() < 0.6) pose(E, s - 2.0, side, 'chaise', { c: PC[rng() * 7 | 0], a: (rng() - 0.5) * 1.4 }); } } }
   // petits panneaux peints à la main et poubelles
-  if (afr) for (const E of edges) if (E.e.cls <= 3 && E.l > 24 && rng() < 0.2 && (ou.pan || []).length < 54) { const k = 'pan' + (rng() * 3 | 0), s = 8 + rng() * (E.l - 16), side = rng() < 0.5 ? 1 : -1, x = E.n.x + E.dx * s - E.dz * side * (E.e.w / 2 + 1.7), z = E.n.z + E.dz * s + E.dx * side * (E.e.w / 2 + 1.7); if (loin('pan', x, z, 90) && w.free(x, z, 0.8) && !w.onRoad(x, z) && !nearPoi(x, z, 7) && claim(x, z, 0.8)) { R.add(k, x, z, Math.atan2(E.dx, E.dz) + (rng() - 0.5) * 0.3); note('pan', x, z); } }
+  yield; if (afr) for (const E of edges) if (E.e.cls <= 3 && E.l > 24 && rng() < 0.2 && (ou.pan || []).length < 54) { const k = 'pan' + (rng() * 3 | 0), s = 8 + rng() * (E.l - 16), side = rng() < 0.5 ? 1 : -1, x = E.n.x + E.dx * s - E.dz * side * (E.e.w / 2 + 1.7), z = E.n.z + E.dz * s + E.dx * side * (E.e.w / 2 + 1.7); if (loin('pan', x, z, 90) && w.free(x, z, 0.8) && !w.onRoad(x, z) && !nearPoi(x, z, 7) && claim(x, z, 0.8)) { R.add(k, x, z, Math.atan2(E.dx, E.dz) + (rng() - 0.5) * 0.3); note('pan', x, z); } }
   w.inst.lamp.forEach((l, i) => { if (i % 5) return; const x = l[0] + Math.sin(l[3]) * 1.1, z = l[2] + Math.cos(l[3]) * 1.1; if (w.free(x, z, 0.35) && !w.onRoad(x, z) && claim(x, z, 0.35)) R.add('poubelle', x, z, rng() * 6, { c: ['#1b7a52', '#2471a3', '#1b7a52', '#d4ac0d'][i % 4] }); });
   // cours des maisons : linge qui sèche, jarres, bancs, paillotes, voisins qui causent
   if (afr) { const CR = [['linge', 2.1], ['jarres', 1.1], ['banc', 1], ['chaise', 1.5], ['linge', 2.1], ['apatam', 2.9], ['bidons', 0.95], ['chaise', 1.5], ['linge', 2.1], ['caisses', 0.7]], bb = w.data.b, mer = (x, z) => w.shore && z > w.shoreZ(x) - 84; let n = 0;

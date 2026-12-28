@@ -34,12 +34,12 @@ export class Missions {
   async refresh() {
     this.clearOffers(); const gen = this.gen = (this.gen || 0) + 1;
     for (const def of this.available()) {
-      const p = this.at(def.at, { dx: def.dx, dz: def.dz }), poi = this.world.poi(def.at);
+      const p = this.at(def.at, { dx: def.dx, dz: def.dz });
       const o = { def, x: p.x, z: p.z, npc: null, marker: makeMarker(def.mode === 'walk' ? 0xf5c542 : 0x5fb7f0) };
       o.icon = makeIcon(def.mode === 'walk' ? '✝' : '☀', def.mode === 'walk' ? '#d9a520' : '#2f8fd6'); o.icon.position.y = 5.2; o.marker.add(o.icon);
       o.marker.position.set(p.x, 0, p.z); this.G.scene.add(o.marker); this.offers.push(o);
-      if (def.giver) { const npc = await this.G.crowd.addStatic(def.giver, p.x, p.z, Math.atan2(p.x - poi.cx, p.z - poi.cz), def.ganim, def.gname); if (gen !== this.gen) { this.G.crowd.removeStatic(npc); return; } o.npc = npc; o.x = npc.x; o.z = npc.z; o.marker.position.set(npc.x, 0, npc.z); }
     }
+    await Promise.all(this.offers.slice().reverse().map(async o => { const def = o.def, poi = this.world.poi(def.at); if (!def.giver) return; const npc = await this.G.crowd.addStatic(def.giver, o.x, o.z, Math.atan2(o.x - poi.cx, o.z - poi.cz), def.ganim, def.gname); if (gen !== this.gen || !this.offers.includes(o)) { this.G.crowd.removeStatic(npc); return; } o.npc = npc; o.x = npc.x; o.z = npc.z; o.marker.position.set(npc.x, 0, npc.z); }));
   }
   clearOffers() { for (const o of this.offers) { this.G.scene.remove(o.marker); if (o.npc) this.G.crowd.removeStatic(o.npc); } this.offers = []; }
 
@@ -51,7 +51,7 @@ export class Missions {
     if (this.offers.length) { const b = this.offers[0]; return { title: t('cityNext'), text: L(b.def.title), x: b.x, z: b.z }; }
     return { title: this.world.cityName(), text: t('allDone') };
   }
-  nearOffer() { if (this.active) return null; const pp = this.G.player.pos; for (const o of this.offers) if (Math.hypot(o.x - pp.x, o.z - pp.z) < 3.2) return o; return null; }
+  nearOffer() { if (this.active) return null; const pp = this.G.player.pos; for (const o of this.offers) if ((o.npc || !o.def.giver) && Math.hypot(o.x - pp.x, o.z - pp.z) < 3.2) return o; return null; }
 
   wait(check) { return new Promise((resolve, reject) => { this.waiters.push({ check, resolve, reject }); }); }
   cancel() { if (!this.active) return; const w = this.waiters; this.waiters = []; this.cancelled = true; for (const x of w) x.reject(CANCEL); }

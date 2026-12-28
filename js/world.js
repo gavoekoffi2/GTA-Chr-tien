@@ -1,5 +1,6 @@
 // Villes réelles : le plan (rues, bâtiments, côte) vient d'OpenStreetMap © les contributeurs d'OpenStreetMap (ODbL).
 import * as THREE from 'three';
+import { souffle } from './reseau.js';
 import { S, L } from './state.js';
 import { facadeTex, shopTex, wallTex } from './facades.js';
 import { ptex, ground, wall, aged, wear, terre, piste, toit } from './surface.js';
@@ -122,7 +123,7 @@ Bucket.prototype.ribbon = function (ax, az, bx, bz, w, y, s = 6) {
   this.up([ax - nx, y, az - nz], [ax + nx, y, az + nz], [bx + nx, y, bz + nz], [bx - nx, y, bz - nz], s);
 };
 const CELL = 24;
-const key = (x, z) => Math.floor(x / CELL) + ',' + Math.floor(z / CELL);
+const cle = (i, j) => i * 8192 + j, key = (x, z) => cle(Math.floor(x / CELL), Math.floor(z / CELL)); // case du plan : un nombre, bien plus rapide qu'un texte
 function pip(p, x, z) { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) { if ((p[i + 1] > z) !== (p[j + 1] > z) && x < (p[j] - p[i]) * (z - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) c = !c; } return c; }
 
 // anneau de points décalé vers l'extérieur du bâtiment (même sens que les façades)
@@ -152,7 +153,9 @@ Bucket.prototype.slope = function (a, b, c, d, s = 2.4) { const e = [b[0] - a[0]
 export class World {
   static async create(scene, cityId, quality) {
     const [data, models] = await Promise.all([fetch(`assets/cities/${cityId}.json`).then(r => r.json()), preloadLandmarks(cityId)]);
-    return new World(scene, cityId, quality, data, models);
+    const w = new World(scene, cityId, quality, data, models), g = w.build(); let t = performance.now();
+    while (!g.next().done) if (performance.now() - t > 14) { await souffle(); t = performance.now(); } // la ville se construit par petits morceaux : l'écran répond toujours
+    return w;
   }
   constructor(scene, cityId, quality, data, models = []) {
     this.scene = scene; this.id = cityId; this.cfg = CITIES[cityId]; this.q = quality; this.data = data; this.models = models; this.clear = clearZones(cityId);
@@ -162,7 +165,6 @@ export class World {
     this.pois = {}; this.ronds = []; this.nightMats = []; this.walls = []; this.inst = { palm: [], tree: [], lamp: [], bench: [], stall: [], tank: [], rebar: [], fer: [], tas: [], bloc: [], but: [] }; this.afr = !this.cfg.style; this.terU = { zTer: { value: null }, zTo: { value: new THREE.Vector4() }, zVert: { value: 0.5 } }; this.eauU = eauVide(); this.rue = new Rue(this); this.eau = new Eau(this);
     const e = data.ext; this.ext = { x0: e[0], z0: e[1], x1: e[2], z1: e[3] };
     this.bounds = { x0: e[0] + 60, z0: e[1] + 60, x1: e[2] - 60, z1: e[3] - 60 };
-    this.build();
   }
   cityName() { return L(this.cfg.name); }
   T(fr, en) { return this.cfg.en ? en : fr; }
@@ -200,12 +202,12 @@ export class World {
   bk(k, x, z) { this.mat(k); const kk = x === undefined ? k : k + '@' + Math.floor(x / 420) + ',' + Math.floor(z / 420); if (!this.buckets[kk]) this.buckets[kk] = new Bucket(); return this.buckets[kk]; }
   addSeg(x1, z1, x2, z2) {
     const s = [x1, z1, x2, z2], a = Math.floor(Math.min(x1, x2) / CELL), b = Math.floor(Math.max(x1, x2) / CELL), c = Math.floor(Math.min(z1, z2) / CELL), d = Math.floor(Math.max(z1, z2) / CELL);
-    for (let i = a; i <= b; i++) for (let j = c; j <= d; j++) { const k = i + ',' + j; let l = this.segGrid.get(k); if (!l) this.segGrid.set(k, l = []); l.push(s); }
+    for (let i = a; i <= b; i++) for (let j = c; j <= d; j++) { const k = cle(i, j); let l = this.segGrid.get(k); if (!l) this.segGrid.set(k, l = []); l.push(s); }
   }
   addPoly(p) {
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
     for (let i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); z0 = Math.min(z0, p[i + 1]); z1 = Math.max(z1, p[i + 1]); const j = (i + 2) % p.length; this.addSeg(p[i], p[i + 1], p[j], p[j + 1]); }
-    for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) for (let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++) { const k = i + ',' + j; let l = this.polyGrid.get(k); if (!l) this.polyGrid.set(k, l = []); l.push(p); }
+    for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) for (let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++) { const k = cle(i, j); let l = this.polyGrid.get(k); if (!l) this.polyGrid.set(k, l = []); l.push(p); }
   }
   collide(x0, z0, x1, z1) { this.addPoly([x0, z0, x1, z0, x1, z1, x0, z1]); }
   sign(lines, x, y, z, w, h, ry = 0, opts = {}) {
@@ -246,7 +248,7 @@ export class World {
   }
 
   // ---------- Construction ----------
-  build() {
+  *build() {
     const d = this.data, cfg = this.cfg, rng = this.rng, ex = this.ext;
     // graphe des rues
     const rn = d.rn; this.nodes = [];
@@ -261,7 +263,7 @@ export class World {
       this.mainComp = best;
     }
     this.nodeGrid = new Map();
-    this.nodes.forEach((n, i) => { const k = Math.floor(n.x / 60) + ',' + Math.floor(n.z / 60); let l = this.nodeGrid.get(k); if (!l) this.nodeGrid.set(k, l = []); l.push(i); });
+    this.nodes.forEach((n, i) => { const k = cle(Math.floor(n.x / 60), Math.floor(n.z / 60)); let l = this.nodeGrid.get(k); if (!l) this.nodeGrid.set(k, l = []); l.push(i); });
     // côte
     this.shore = null;
     if (d.coast.length) {
@@ -294,22 +296,22 @@ export class World {
     else { for (const g of d.green) { const p = flt(g); try { this.bk('tex:grass').poly(p, 0.012, 2.6); this.greens.push(p); } catch (e) { /* polygone invalide */ } }
       for (const g of d.pitch) { const p = flt(g); try { this.bk('tex:grass').poly(p, 0.03, 2.6); this.greens.push(p); } catch (e) { /* ignore */ } } }
     this.fuelSpots = (d.fuel || []).map(f => { let dx = f[2] - f[0], dz = f[3] - f[1]; const l = Math.hypot(dx, dz); if (l > 0.5) { dx /= l; dz /= l; } else dx = dz = 0; return [f[0] + dx * 4, f[1] + dz * 4]; });
-    this.chantier = true; this.stade = new Stade(this);
-    this.buildRoads();
-    this.egl = chercheEglise(this); this.buildBuildings();
+    this.chantier = true; yield; this.stade = new Stade(this); yield;
+    yield* this.buildRoads();
+    yield; this.egl = chercheEglise(this); yield; yield* this.buildBuildings();
     if (this.egl) (this.egl.contour ? batirContour(this, this.egl.contour, outset) : batirEglise(this, this.egl, outset)); else { const c = this.models.find(m => m.def.replaces === 'church').def, r = c.rot; this.parvis = { x: c.x + Math.sin(r) * 20, z: c.z + Math.cos(r) * 20, h: r, l: 15.4, y: 26 }; }
-    this.stade.pose();
-    this.setupPois();
-    this.props();
-    decorate(this); if (this.afr) { lots(this); this.ter = new Terrain(this); for (const P of this.ter.paths) for (let i = 1; i < P.length; i++) this.bk('tex:sentier', P[0][0], P[0][1]).strip(P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], 1.9, 0.022, 12, -1, 1); }
-    for (const k in this.buckets) { if (!this.buckets[k].i.length) continue; const m = this.buckets[k].mesh(this.mats[k.split('@')[0]]); if (/asphalt|mark|pave|laterite|sand|grass|water|ao:|wear:|concrete@/.test(k) && !k.startsWith('plaster')) m.castShadow = false; if (k === 'mark') m.renderOrder = 3; if (k === 'water') m.renderOrder = -1; if (k.startsWith('ao:')) m.renderOrder = 1; if (k.startsWith('wear:')) m.renderOrder = 2; if (!m.castShadow && /ao:|wear:/.test(k)) m.receiveShadow = k.startsWith('wear'); this.group.add(m); }
-    this.buildInstances();
+    yield; this.stade.pose();
+    yield; this.setupPois();
+    yield; yield* this.props();
+    yield; yield* decorate(this); if (this.afr) { yield; yield* lots(this); yield; this.ter = new Terrain(this); yield* this.ter.build(); yield; for (const P of this.ter.paths) for (let i = 1; i < P.length; i++) this.bk('tex:sentier', P[0][0], P[0][1]).strip(P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], 1.9, 0.022, 12, -1, 1); }
+    for (const k in this.buckets) { yield; if (!this.buckets[k].i.length) continue; const m = this.buckets[k].mesh(this.mats[k.split('@')[0]]); if (/asphalt|mark|pave|laterite|sand|grass|water|ao:|wear:|concrete@/.test(k) && !k.startsWith('plaster')) m.castShadow = false; if (k === 'mark') m.renderOrder = 3; if (k === 'water') m.renderOrder = -1; if (k.startsWith('ao:')) m.renderOrder = 1; if (k.startsWith('wear:')) m.renderOrder = 2; if (!m.castShadow && /ao:|wear:/.test(k)) m.receiveShadow = k.startsWith('wear'); this.group.add(m); }
+    yield; yield* this.buildInstances(); yield;
     this.greenBox = this.greens.map(g => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < g.length; i += 2) { x0 = Math.min(x0, g[i]); x1 = Math.max(x1, g[i]); z0 = Math.min(z0, g[i + 1]); z1 = Math.max(z1, g[i + 1]); } return [x0, x1, z0, z1, g]; });
-    this.forest = new Forest(this); if (this.q !== 'low' || this.afr) this.detail = new Detail(this);
-    this.drawMap(); this.chantier = false;
+    this.forest = new Forest(this); yield; if (this.q !== 'low' || this.afr) this.detail = new Detail(this);
+    yield; this.drawMap(); this.chantier = false;
   }
 
-  buildRoads() {
+  *buildRoads() {
     const cv = document.createElement('canvas'); cv.width = 32; cv.height = 128; const g = cv.getContext('2d'); g.fillStyle = 'rgba(235,235,225,0.9)'; g.fillRect(4, 10, 24, 64);
     const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
     this.mats['mark'] = new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
@@ -320,7 +322,7 @@ export class World {
       const pc = this.data.pois.church.c, sandy = this.cfg.ground === 'laterite';
       this.nodes.forEach(n => { for (const e of n.adj) { const m = this.nodes[e.to], h = Math.abs(Math.sin((Math.min(n.x, m.x) * 12.9898 + Math.min(n.z, m.z) * 78.233)) * 43758.5453) % 1; e.paved = e.cls <= 2 || (e.cls === 3 && (!sandy || Math.hypot((n.x + m.x) / 2 - pc[0], (n.z + m.z) / 2 - pc[1]) < 520 || h < 0.22)); } });
     }
-    this.nodes.forEach((n, i) => {
+    for (let i = 0; i < this.nodes.length; i++) { const n = this.nodes[i]; if (!(i & 63)) yield;
       for (const e of n.adj) {
         if (e.to < i && this.nodes[e.to].adj.some(x => x.to === i)) { if (!(e.to < i)) continue; }
         if (e.to > i) continue; const m = this.nodes[e.to];
@@ -331,7 +333,7 @@ export class World {
           mk.quad([a[0] - nx, 0.06, a[1] - nz], [a[0] + nx, 0.06, a[1] + nz], [b[0] + nx, 0.06, b[1] + nz], [b[0] - nx, 0.06, b[1] - nz], 0, 0, 1, (l - 4) / 7); const N = mk.n.length; if (mk.n[N - 2] < 0) for (let q = 1; q <= 12; q++) mk.n[N - q] *= -1; } }
       }
       if (n.adj.length) { const c = Math.min(...n.adj.map(e => e.cls)); if (n.adj.some(e => e.paved)) { disc(this.bk('tex:pave', n.x, n.z), n.x, n.z, n.w / 2 + 2.5, 0.02, 1.9); disc(this.bk('tex:asphalt', n.x, n.z), n.x, n.z, n.w / 2, 0.05, 3.6); } else if (c <= 3 && this.q !== 'low') this.bk('tex:sandroad', n.x, n.z).fan(n.x, n.z, n.w / 2 + 0.7, 0.031); else disc(this.bk(c <= 3 ? 'tex:sand' : dirt, n.x, n.z), n.x, n.z, n.w / 2 - (c <= 3 ? 0.3 : 0), 0.03, c <= 3 ? 3 : 1.9); }
-    });
+    }
     this.mats['mark'].side = THREE.DoubleSide;
   }
 
@@ -354,10 +356,11 @@ export class World {
       for (let i = 0; i < n; i++) { const t = (p[i * 2] - ax) * tx + (p[i * 2 + 1] - az) * tz, d = (p[i * 2] - ax) * nx + (p[i * 2 + 1] - az) * nz; if (t > -1 && t < L + 1 && d < hw) { p[i * 2] += nx * (hw - d); p[i * 2 + 1] += nz * (hw - d); bouge = true; } } }
     if (bouge) { let a = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n; a += p[i * 2] * p[j * 2 + 1] - p[j * 2] * p[i * 2 + 1]; } if (Math.abs(a / 2) < Math.max(8, ar * 0.3)) return null; this.recules = (this.recules || 0) + 1; } return p;
   }
-  buildBuildings() {
+  *buildBuildings() {
     const cfg = this.cfg, rng = this.rng, tinCols = ['#b0685a', '#9aa3aa', '#a8785c', '#8f9a9e', '#b9bcbc', '#8e6f5e', '#7f9aae'];
     this.bInfo = [];
     for (const b of this.data.b) {
+      yield;
       if (b === this.stade.bat) continue; // l'enceinte du stade est construite à part
       const lv = b[0], kind = b[1], n = (b.length - 2) / 2, p = new Array(n * 2);
       for (let i = 0; i < n * 2; i++) p[i] = b[i + 2] / 10; if (this.egl && (this.egl.contour ? b === this.egl.contour : this.egl.mord(p))) continue; if (!this.degage(p)) { this.otes = (this.otes || 0) + 1; continue; }
@@ -491,10 +494,10 @@ export class World {
     }
   }
 
-  props() {
+  *props() {
     const rng = this.rng, cfg = this.cfg, en = S.lang === 'en';
     let acc = 0, bbIdx = 0;
-    this.nodes.forEach((n, i) => {
+    for (let i = 0; i < this.nodes.length; i++) { const n = this.nodes[i]; if (!(i & 63)) yield;
       for (const e of n.adj) {
         if (e.to > i || e.cls > 3) continue; const m = this.nodes[e.to], l = Math.hypot(m.x - n.x, m.z - n.z); if (l < 8) continue;
         const dx = (m.x - n.x) / l, dz = (m.z - n.z) / l;
@@ -505,7 +508,7 @@ export class World {
           if (e.cls <= 1 && acc % 23 === 0 && bbIdx < BILLBOARDS.length * 2) { const off = e.w / 2 + 3.2, x = px - dz * off * side, z = pz + dx * off * side; if (this.free(x, z, 2.2)) { const bb = BILLBOARDS[bbIdx++ % BILLBOARDS.length]; this.board(en ? bb[1] : bb[0], x, z, Math.atan2(dx, dz) + (side > 0 ? Math.PI : 0), 7.5, 3.2, 6.6, { bg: ['#12324f', '#4a1f4f', '#0f4a3a', '#5a2a12'][bbIdx % 4], h: 220, border: '#f5c542' }); } }
         }
       }
-    });
+    }
     for (const g of this.greens) { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < g.length; i += 2) { x0 = Math.min(x0, g[i]); x1 = Math.max(x1, g[i]); z0 = Math.min(z0, g[i + 1]); z1 = Math.max(z1, g[i + 1]); }
       const n = Math.min(40, (x1 - x0) * (z1 - z0) / 260); for (let k = 0; k < n; k++) { const x = x0 + rng() * (x1 - x0), z = z0 + rng() * (z1 - z0); if (pip(g, x, z) && this.free(x, z, 1.2)) this.plant(x, z, rng() < 0.35); } }
     if (this.shore) for (let x = this.ext.x0; x < this.ext.x1; x += 7 + rng() * 9) { const z = this.shoreZ(x) - 26 - rng() * 60; if (this.free(x, z, 1.5) && !this.onRoad(x, z)) this.inst.palm.push([x, 0, z, 0.9 + rng() * 0.6, rng() * 6.28]); }
@@ -522,7 +525,7 @@ export class World {
     if (this.cfg.tree === 'palm' && palmOk && this.rng() < 0.55) this.inst.palm.push([x, 0, z, 0.8 + this.rng() * 0.5, this.rng() * 6.28]);
     else this.inst.tree.push([x, 0, z, 0.8 + this.rng() * 0.6, this.rng() * 6.28]);
   }
-  buildInstances() {
+  *buildInstances() {
     const dummy = new THREE.Object3D(), group = this.group;
     const place = (geo, mat, all, fn, shadow = true) => {
       if (!all.length) return null;
@@ -553,7 +556,7 @@ export class World {
     // bancs
     const bench = merge([tr(new THREE.BoxGeometry(1, 0.08, 0.45), 0, 0.45, 0), tr(new THREE.BoxGeometry(1, 0.45, 0.07), 0, 0.72, -0.2), tr(new THREE.BoxGeometry(0.06, 0.45, 0.4), -0.45, 0.22, 0), tr(new THREE.BoxGeometry(0.06, 0.45, 0.4), 0.45, 0.22, 0)]);
     place(bench, new THREE.MeshStandardMaterial({ color: 0x6b4a2c, roughness: 0.8 }), this.inst.bench, (d, it) => { d.rotation.y = it[3] || 0; d.scale.set((it[4] || 0.9) * 2, 1, 1); });
-    this.rue.build(); // marché, commerces de trottoir, pirogues
+    yield; this.rue.build(); yield; // marché, commerces de trottoir, pirogues
     // fers à béton en attente sur les dalles
     place(merge([[-0.09, -0.09], [0.09, -0.09], [-0.09, 0.09], [0.09, 0.09]].map(([x, z], i) => tr(new THREE.CylinderGeometry(0.012, 0.012, 1.3, 4), x, 0.6, z, (i - 1.5) * 0.06))), new THREE.MeshStandardMaterial({ color: 0x5b3a26, roughness: 0.8, metalness: 0.4 }), this.inst.rebar, null, false);
     // chantiers : poteaux ferraillés, tas de sable et de gravier, parpaings ; buts de foot en bois
@@ -571,7 +574,7 @@ export class World {
   inside(x, z) { const l = this.polyGrid.get(key(x, z)); if (l) for (const p of l) if (pip(p, x, z)) return true; return false; }
   segDist(x, z, r) { // distance minimale aux murs (bornée par r)
     let best = r * r; const gx = Math.floor(x / CELL), gz = Math.floor(z / CELL);
-    for (let a = gx - 1; a <= gx + 1; a++) for (let b = gz - 1; b <= gz + 1; b++) { const l = this.segGrid.get(a + ',' + b); if (!l) continue;
+    for (let a = gx - 1; a <= gx + 1; a++) for (let b = gz - 1; b <= gz + 1; b++) { const l = this.segGrid.get(cle(a, b)); if (!l) continue;
       for (const s of l) { const dx = s[2] - s[0], dz = s[3] - s[1], L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - s[0]) * dx + (z - s[1]) * dz) / L2)), ex = x - s[0] - dx * t, ez = z - s[1] - dz * t, d2 = ex * ex + ez * ez; if (d2 < best) best = d2; } }
     return Math.sqrt(best);
   }
@@ -589,7 +592,7 @@ export class World {
     let hit = false;
     for (let it = 0; it < 2; it++) {
       const gx = Math.floor(pos.x / CELL), gz = Math.floor(pos.z / CELL);
-      for (let a = gx - 1; a <= gx + 1; a++) for (let b = gz - 1; b <= gz + 1; b++) { const l = this.segGrid.get(a + ',' + b); if (!l) continue;
+      for (let a = gx - 1; a <= gx + 1; a++) for (let b = gz - 1; b <= gz + 1; b++) { const l = this.segGrid.get(cle(a, b)); if (!l) continue;
         for (const s of l) { const dx = s[2] - s[0], dz = s[3] - s[1], L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((pos.x - s[0]) * dx + (pos.z - s[1]) * dz) / L2)), cx = s[0] + dx * t, cz = s[1] + dz * t, ex = pos.x - cx, ez = pos.z - cz, d2 = ex * ex + ez * ez;
           if (d2 < r * r && d2 > 1e-8) { const d = Math.sqrt(d2); pos.x = cx + ex / d * r; pos.z = cz + ez / d * r; hit = true; } } }
     }
@@ -600,7 +603,7 @@ export class World {
     const rh = this.riverHit(pos.x, pos.z); if (rh) { pos.x = rh.x; pos.z = rh.z; hit = true; }
     return hit;
   }
-  nodesNear(x, z, r) { const out = [], g = Math.ceil(r / 60), cx = Math.floor(x / 60), cz = Math.floor(z / 60); for (let a = cx - g; a <= cx + g; a++) for (let b = cz - g; b <= cz + g; b++) { const l = this.nodeGrid.get(a + ',' + b); if (l) for (const i of l) { const n = this.nodes[i]; if ((n.x - x) ** 2 + (n.z - z) ** 2 <= r * r) out.push(i); } } return out; }
+  nodesNear(x, z, r) { const out = [], g = Math.ceil(r / 60), cx = Math.floor(x / 60), cz = Math.floor(z / 60); for (let a = cx - g; a <= cx + g; a++) for (let b = cz - g; b <= cz + g; b++) { const l = this.nodeGrid.get(cle(a, b)); if (l) for (const i of l) { const n = this.nodes[i]; if ((n.x - x) ** 2 + (n.z - z) ** 2 <= r * r) out.push(i); } } return out; }
   nearestNode(x, z, maxCls = 5) { for (let r = 60; r < 1500; r *= 2) { let best = -1, bd = 1e12; for (const i of this.nodesNear(x, z, r)) { const n = this.nodes[i]; if (!n.adj.some(e => e.cls <= maxCls)) continue; const d = (n.x - x) ** 2 + (n.z - z) ** 2; if (d < bd) { bd = d; best = i; } } if (best >= 0) return best; } return 0; }
   // nœud carrossable le plus proche dans le réseau principal
   nearestMain(x, z) { for (let r = 60; r < 3000; r *= 2) { let best = -1, bd = 1e12; for (const i of this.nodesNear(x, z, r)) { if (this.comp[i] !== this.mainComp) continue; const n = this.nodes[i], d = (n.x - x) ** 2 + (n.z - z) ** 2; if (d < bd) { bd = d; best = i; } } if (best >= 0) return best; } return this.nearestNode(x, z, 3); }

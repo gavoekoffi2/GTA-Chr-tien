@@ -19,11 +19,12 @@ export class Crowd {
   async init(center) {
     const ids = STREET.filter(k => k !== S.char);
     const jobs = [];
-    for (let i = 0; i < this.n; i++) jobs.push(createCharacter(ids[i % ids.length]).then(ch => dress(ch, Math.random, this.n < 12 ? 512 : 1024)).then(ch => {
+    for (let i = this.n - 1; i >= 0; i--) jobs.push(createCharacter(ids[i % ids.length]).then(ch => dress(ch, Math.random, this.n < 12 ? 512 : 1024)).then(ch => {
+      if (this.dead) { ch.dispose(); return; }
       const p = { ch, speed: 1.15 + Math.random() * 0.4, side: Math.random() < 0.5 ? 1 : -1, pause: 0, greeted: 0, vend: i % 4 === 0 && ['maman', 'abla', 'esi'].includes(ch.id) && !ch.carries };
       this.scene.add(ch.root); this.peds.push(p); this.place(p, center, 15, 150); ch.play('walk_neutral', 0, p.speed / 1.35);
     }));
-    await Promise.all(jobs);
+    await Promise.allSettled(jobs);
   }
   len(a, b) { const n = this.world.nodes; return Math.hypot(n[b].x - n[a].x, n[b].z - n[a].z) || 0.1; }
   place(p, c, rmin, rmax) {
@@ -61,7 +62,7 @@ export class Crowd {
 
   // personnages de mission
   async addStatic(id, x, z, face = 0, anim = 'idle_neutral_01', name = '', libre = false) {
-    const ch = await createCharacter(npcId(id)); if (['esi', 'sena', 'maman', 'abla', 'papa', 'tonton', 'fillette', 'jeune'].includes(ch.id)) await dress(ch, hash(name || id + x), 1024, libre); const f = this.world.freeNear(x, z, 0.6);
+    const ch = await createCharacter(npcId(id)); if (['esi', 'sena', 'maman', 'abla', 'papa', 'tonton', 'fillette', 'jeune'].includes(ch.id)) await dress(ch, hash(name || id + x), this.n < 6 ? 512 : 1024, libre); const f = this.world.freeNear(x, z, 0.6);
     ch.root.position.set(f.x, this.world.groundY(f.x, f.z), f.z); ch.root.rotation.y = face; this.scene.add(ch.root); ch.play(anim || 'idle_neutral_01', 0);
     const s = { ch, name, follow: false, base: anim || 'idle_neutral_01', maxSpeed: 5.5, get x() { return ch.root.position.x; }, get z() { return ch.root.position.z; } };
     this.statics.push(s); return s;
@@ -81,7 +82,7 @@ export class Crowd {
     }
     if (Math.abs(pos.x - pp.x) + Math.abs(pos.z - pp.z) < 120) s.ch.update(dt);
   }
-  dispose() { for (const p of this.peds) p.ch.dispose(); for (const s of this.statics) s.ch.dispose(); this.peds = []; this.statics = []; }
+  dispose() { this.dead = true; for (const p of this.peds) p.ch.dispose(); for (const s of this.statics) s.ch.dispose(); this.peds = []; this.statics = []; }
 }
 
 // Repère lumineux (mission, objet à ramasser)

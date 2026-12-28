@@ -36,6 +36,7 @@ export const fx = {
     }
     this.resize();
   },
+  cible() { return this.comp ? this.comp.renderTarget1 : null; },
   setAO(on) { if (this.ao) { this.ao.enabled = this.ref.enabled = on; this.rp.enabled = !on; } },
   resize() { if (!this.comp) return; this.comp.setPixelRatio(this.r.getPixelRatio()); this.comp.setSize(innerWidth, innerHeight); },
   render(night = 0) {

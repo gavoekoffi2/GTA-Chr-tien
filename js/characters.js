@@ -1,6 +1,7 @@
 // Chargement des personnages 3D (avatars Microsoft Rocketbox, licence MIT) et de leurs animations.
 import * as THREE from 'three';
-import { image } from './reseau.js';
+import { image, souffle } from './reseau.js';
+import { unzip } from './cars.js';
 import { peau, reperes } from './peau.js';
 import { Visage } from './visage.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -9,7 +10,12 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 const loader = new GLTFLoader();
 const texLoader = new THREE.TextureLoader();
 const cache = new Map();
-let animData = null;
+let animData = null, HD = false;
+export const setPersosHD = v => { HD = v; }; // images entières sur ordinateur, réduites ailleurs
+const img = n => `assets/${HD || /_r\.|\.jpg$/.test(n) ? '' : 'leger/'}chars/${n}`;
+// les modèles du décor humain arrivent par deux, le dernier demandé d'abord ; le joueur n'attend jamais
+const file = []; let actifs = 0;
+const suivant = () => { while (actifs < 2 && file.length) { actifs++; const [f, ok, ko] = file.pop(); f().then(ok, ko).finally(() => { actifs--; suivant(); }); } }, tour = f => new Promise((ok, ko) => { file.push([f, ok, ko]); suivant(); });
 const clipCache = new Map();
 
 export const CHARACTERS = {
@@ -42,14 +48,15 @@ function tex(url, srgb = true) {
   return t;
 }
 
+// animations : chaque composante est codée en différences dans le temps (voir tools/leger.py) ; on retrouve ici q (os par image) et p (bassin)
+function lisAnims(b) {
+  const [l, n] = new Uint32Array(b, 0, 2), meta = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 8, l))), nc = meta.joints.length * 4; let np = 0; for (const k in meta.clips) np += meta.clips[k].nf * 12;
+  let o = 8 + l, q = 0, p = n * 2, i = 0; const lo = new Uint8Array(b, o + np, n), hi = new Uint8Array(b, o + np + n, n), bin = new ArrayBuffer(n * 2 + np), Q = new Int16Array(bin, 0, n); new Uint8Array(bin, p).set(new Uint8Array(b, o, np));
+  for (const k in meta.clips) { const c = meta.clips[k]; c.q = q * 2; c.p = p; for (let j = 0; j < nc; j++) { let v = 0; for (let f = 0; f < c.nf; f++, i++) { v = (v + (lo[i] | hi[i] << 8)) << 16 >> 16; Q[q + f * nc + j] = v; } } q += c.nf * nc; p += c.nf * 12; }
+  return { meta, bin };
+}
 export async function loadAnimations() {
-  if (animData) return animData;
-  const [meta, bin] = await Promise.all([
-    fetch('assets/anims.json').then(r => r.json()),
-    fetch('assets/anims.bin').then(r => r.arrayBuffer()),
-  ]);
-  animData = { meta, bin };
-  return animData;
+  return animData || (animData = unzip('assets/leger/anims.gz').then(lisAnims).then(a => (animData = a)));
 }
 
 const IN_PLACE = /walk|run/;
@@ -83,12 +90,12 @@ function getClip(name, hipScale) {
   return clip;
 }
 
-async function loadBase(id) {
+async function loadBase(id, vite) {
   if (cache.has(id)) return cache.get(id);
   const def = CHARACTERS[id];
-  const p = (async () => {
-    const gltf = await loader.loadAsync(`assets/chars/${def.file}.glb`);
-    const base = `assets/chars/${def.file}`;
+  const lire = async () => {
+    const gltf = await loader.parseAsync(await unzip(`assets/leger/chars/${def.file}.glz`), '');
+    const base = def.file;
     gltf.scene.traverse(o => {
       if (o.name.startsWith('Bip02')) o.name = o.name.replace('Bip02', 'Bip01');
       if (!o.isMesh) return;
@@ -100,18 +107,18 @@ async function loadBase(id) {
         let kind = 'body';
         for (const k of ['head', 'opacity', 'helmet', 'hat', 'tools']) if (n.includes(k)) kind = k;
         const mat = new THREE.MeshStandardMaterial({ roughness: 0.78, metalness: 0, name: kind }), hd = kind === 'body' || kind === 'head';
-        if (hd) { mat.normalMap = tex(`${base}_${kind}_n.webp`, false); mat.roughnessMap = tex(`${base}_${kind}_r.webp`, false); mat.roughness = 1; }
+        if (hd) { mat.normalMap = tex(img(`${base}_${kind}_n.webp`), false); mat.roughnessMap = tex(img(`${base}_${kind}_r.webp`), false); mat.roughness = 1; }
         if (kind === 'opacity') {
-          mat.map = tex(`${base}_opacity.webp`);
+          mat.map = tex(img(`${base}_opacity.webp`));
           mat.transparent = false; mat.alphaTest = 0.4; mat.side = THREE.DoubleSide;
-        } else mat.map = tex(`${base}_${kind}.${hd ? 'webp' : 'jpg'}`);
+        } else mat.map = tex(img(`${base}_${kind}.${hd ? 'webp' : 'jpg'}`));
         return peau(mat, kind);
       });
       reperes(o);
       o.material = Array.isArray(o.material) ? out : out[0];
     });
     return gltf.scene;
-  })();
+  }, p = (vite ? lire() : tour(lire)).catch(e => { cache.delete(id); throw e; });
   cache.set(id, p);
   return p;
 }
@@ -208,9 +215,9 @@ export class Character {
   dispose() { this.mixer.stopAllAction(); this.root.removeFromParent(); }
 }
 
-export async function createCharacter(id) {
+export async function createCharacter(id, vite = false) {
   await loadAnimations();
-  const base = await loadBase(id);
+  const base = await loadBase(id, vite);
   const root = SkeletonUtils.clone(base);
   return new Character(id, root);
 }
@@ -246,24 +253,25 @@ export async function applyOutfit(ch, top, bottom, size = 0) {
   let texP = outfitCache.get(k);
   if (!texP) {
     texP = (async () => {
-      const img = await loadImage(`assets/chars/${def.file}_body.webp`), N = size || (matchMedia('(pointer: coarse)').matches ? 1024 : 2048);
-      const cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, N, N);
+      const corps = await loadImage(img(`${def.file}_body.webp`)), N = size || (matchMedia('(pointer: coarse)').matches ? 1024 : 2048);
+      const cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(corps, 0, 0, N, N);
+      let t0 = performance.now(); const pause = async () => { if (performance.now() - t0 > 7) { await souffle(); t0 = performance.now(); } }; // la teinture ne bloque pas le jeu
       const T = TOPS[top], B = BOTTOMS[bottom];
       if (T || B) {
         // masque de peau préparé à l'avance (canal rouge de la carte de rugosité)
-        const sk = document.createElement('canvas'); sk.width = sk.height = N; const sg = sk.getContext('2d', { willReadFrequently: true }); sg.drawImage(await loadImage(`assets/chars/${def.file}_body_r.webp`), 0, 0, N, N); const skin = sg.getImageData(0, 0, N, N).data, fem = def.g === 'f', sl = def.file === 'Female_Adult_11' ? 0.6 : def.file === 'Female_Child_02' ? 0.63 : 0.5;
+        const sk = document.createElement('canvas'); sk.width = sk.height = N; const sg = sk.getContext('2d', { willReadFrequently: true }); sg.drawImage(await loadImage(img(`${def.file}_body_r.webp`)), 0, 0, N, N); const skin = sg.getImageData(0, 0, N, N).data, fem = def.g === 'f', sl = def.file === 'Female_Adult_11' ? 0.6 : def.file === 'Female_Child_02' ? 0.63 : 0.5;
         const id = g.getImageData(0, 0, N, N), d = id.data, reg = new Uint8Array(N * N), long = def.file === 'Male_Adult_15' || def.file === 'Female_Child_02'; const sum = [0, 0, 0], cnt = [0, 0, 0];
-        for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        for (let y = 0; y < N; y++) { if (!(y & 31)) await pause(); for (let x = 0; x < N; x++) {
           const u = x / N, v = y / N, side = u < 0.33 || u > 0.67; let r = 0;
           if (!side) r = long || (v > 0.04 && v < 0.84) ? 1 : 0; else if (fem) r = v < 0.275 ? 0 : v < sl ? 1 : 2; else if (v < 0.42) r = T && T.bz ? 1 : 2; else if (v < 0.8) r = v > 0.68 && u > 0.2 && u < 0.8 ? 0 : 1;
           if (!r) continue; const i = (y * N + x) * 4, R = d[i], G = d[i + 1], Bl = d[i + 2], mx = Math.max(R, G, Bl);
           if (mx < 7 || skin[i] > 90) continue;
           reg[y * N + x] = r; sum[r] += 0.3 * R + 0.59 * G + 0.11 * Bl; cnt[r]++;
-        }
+        } }
         const col = c => { const n = parseInt(c.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
         const tc = T && T.c ? col(T.c) : null, bc = B && B.c ? col(B.c) : null, wx = o => (o && o.wax !== undefined ? waxCanvas(o.wax).getContext('2d').getImageData(0, 0, W, W).data : null), wt = wx(T), wb = wx(B), ws = 2048 / N;
         const avg = [1, (sum[1] / (cnt[1] || 1)) || 1, (sum[2] / (cnt[2] || 1)) || 1];
-        for (let p = 0; p < N * N; p++) { const r = reg[p]; if (!r || (r === 1 && !T) || (r === 2 && !B)) continue; const i = p * 4, lum = 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2], f = Math.max(0.3, Math.min(1.35, lum / avg[r])) * 0.82;
+        for (let p = 0; p < N * N; p++) { if (!(p & 32767)) await pause(); const r = reg[p]; if (!r || (r === 1 && !T) || (r === 2 && !B)) continue; const i = p * 4, lum = 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2], f = Math.max(0.3, Math.min(1.35, lum / avg[r])) * 0.82;
           let c = r === 1 ? tc : bc; const wax = r === 1 ? wt : wb; if (wax) { const x = p % N, y = (p / N) | 0, wi = (((y * ws) & 511) * W + ((x * ws) & 511)) * 4; c = [wax[wi], wax[wi + 1], wax[wi + 2]]; }
           d[i] = Math.min(255, c[0] * f); d[i + 1] = Math.min(255, c[1] * f); d[i + 2] = Math.min(255, c[2] * f); }
         g.putImageData(id, 0, 0);

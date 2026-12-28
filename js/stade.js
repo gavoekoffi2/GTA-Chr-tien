@@ -243,7 +243,7 @@ export class Stade {
   update(dt) {
     const G = window.G, c = G && G.eye; if (!c || !this.g.parent) return; this.t += dt; const [u, v] = this.loc(c.x, c.z), d = Math.hypot(Math.max(0, Math.abs(u) - this.P.L / 2), Math.max(0, Math.abs(v) - this.P.W / 2)); this.filets(dt);
     if (this.gz) { const on = d < 9 && c.y < 5; for (const [o, zc] of this.gz) { o.visible = on; if (on) zc.set(u, v); } }
-    if (this.pub === undefined && foule.ready && d < 420 && this.places) this.public();
+    if (this.pub === undefined && foule.ready && this.places && (d < 140 || (d < 420 && this.t > 5))) this.public(); // jamais pendant la première image
     if (this.pub) { const h = G.tod ?? 0.5, base = this.match ? this.plV : (h > 0.58 && h < 0.82 ? 0.3 : 0.05); this.pl += (base - this.pl) * Math.min(1, dt * 1.6); this.joie += ((this.match ? this.joieV : 0.12) - this.joie) * Math.min(1, dt * (this.joieV > this.joie ? 6 : 0.9)); const J = this.uP.zJ.value; if (this.olaT !== undefined) { this.olaT += dt * 0.13; if (this.olaT > 2) this.olaT = undefined; } J.set(this.joie, this.pl, this.t, this.olaT === undefined ? -1 : this.olaT % 1); this.uP.zK.value.set(u, c.y, v); this.pub.visible = d < 900; }
   }
   carte(g, X, Z) { // dessin sur le plan de la ville

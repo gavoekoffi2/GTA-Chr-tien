@@ -25,7 +25,7 @@ export function clearZones(cityId) { return (MODELS[cityId] || []).flatMap(m => 
 
 export function preloadLandmarks(cityId) {
   const list = MODELS[cityId] || [];
-  return Promise.all(list.map(m => loader.loadAsync(m.url).then(g => ({ def: m, scene: g.scene })).catch(e => { console.warn('monument non chargé', m.url, e); return null; }))).then(a => a.filter(Boolean));
+  return Promise.all(list.map(m => loader.loadAsync(m.url.replace('assets/', 'assets/leger/')).then(g => ({ def: m, scene: g.scene })).catch(e => { console.warn('monument non chargé', m.url, e); return null; }))).then(a => a.filter(Boolean));
 }
 
 function prepare(root) {
