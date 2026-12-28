@@ -1,5 +1,6 @@
 // Matières réalistes : textures photo-scannées (Poly Haven, CC0) et shaders GLSL — sols sans répétition, flaques, salissures, fenêtres en creux.
 import * as THREE from 'three';
+import { texture } from './reseau.js';
 import { bind } from './shading.js';
 
 // valeurs partagées par tous les shaders du monde
@@ -13,13 +14,13 @@ export function filmLight(m) {
 }
 
 const WEBP = new Set(['asphalt', 'laterite', 'sand', 'pave', 'concrete', 'plaster', 'tin', 'tin2', 'grass', 'palmbark', 'asphalt2', 'laterite2', 'sand2', 'plage', 'grain']);
-const loader = new THREE.TextureLoader(), cache = {}; let LEGER = false;
+const cache = {}; let LEGER = false;
 export const setMatieresLegeres = v => { LEGER = v; }; // qualité basse : matières en 512 points
 export function ptex(name, srgb) {
-  if (!cache[name]) { const t = loader.load(LEGER ? `assets/leger/tex/${name}.webp` : `assets/tex/${name}.${WEBP.has(name.replace(/_[dna]$/, '')) ? 'webp' : 'jpg'}`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; cache[name] = t; }
+  if (!cache[name]) { const t = texture(LEGER ? `assets/leger/tex/${name}.webp` : `assets/tex/${name}.${WEBP.has(name.replace(/_[dna]$/, '')) ? 'webp' : 'jpg'}`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; cache[name] = t; }
   return cache[name];
 }
-export function vtex(name, o = {}) { const k = 'veg/' + name; if (!cache[k]) { const t = loader.load(`assets/veg/${name}.webp`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (o.repeat) t.wrapS = THREE.RepeatWrapping; cache[k] = t; } return cache[k]; }
+export function vtex(name, o = {}) { const k = 'veg/' + name; if (!cache[k]) { const t = texture(`assets/veg/${name}.webp`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (o.repeat) t.wrapS = THREE.RepeatWrapping; cache[k] = t; } return cache[k]; }
 
 export const NOISE = `
 float zh(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }

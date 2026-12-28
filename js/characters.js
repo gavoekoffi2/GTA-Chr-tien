@@ -1,6 +1,6 @@
 // Chargement des personnages 3D (avatars Microsoft Rocketbox, licence MIT) et de leurs animations.
 import * as THREE from 'three';
-import { image, souffle } from './reseau.js';
+import { image, souffle, texture } from './reseau.js';
 import { unzip } from './cars.js';
 import { peau, reperes } from './peau.js';
 import { Visage } from './visage.js';
@@ -8,7 +8,6 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 const loader = new GLTFLoader();
-const texLoader = new THREE.TextureLoader();
 const cache = new Map();
 let animData = null, HD = false;
 export const setPersosHD = v => { HD = v; }; // images entières sur ordinateur, réduites ailleurs
@@ -41,8 +40,7 @@ export const CHARACTERS = {
 };
 
 function tex(url, srgb = true) {
-  const t = texLoader.load(url);
-  t.flipY = false;
+  const t = texture(url, false);
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
   return t;
@@ -90,6 +88,7 @@ function getClip(name, hipScale) {
   return clip;
 }
 
+export const precharge = id => loadBase(CHARACTERS[id] ? id : Object.keys(CHARACTERS)[0], true).catch(() => {});
 async function loadBase(id, vite) {
   if (cache.has(id)) return cache.get(id);
   const def = CHARACTERS[id];

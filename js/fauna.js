@@ -1,5 +1,6 @@
 // Animaux de la ville : chèvres, poules et coq, chiens, moutons, margouillats, aigrettes. Modèles : Microsoft Rocketbox (MIT), marche et gestes calculés ici.
 import * as THREE from 'three';
+import { texture } from './reseau.js';
 import { bind } from './shading.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
@@ -16,10 +17,10 @@ export const KINDS = {
   sheep: { id: 'sheep', files: ['sheep'], name: ['Le mouton', 'The sheep'], note: ['« L’Éternel est mon berger : je ne manquerai de rien. » — Psaume 23:1', '“The LORD is my shepherd; I shall not want.” — Psalm 23:1'], v: 0.55, run: 3.2, h: 1.05, r: 0.45, say: ['Bêêê !', 'Baaa!'], freq: 300, step: 1.5 },
   lizard: { id: 'lizard', name: ['Le margouillat', 'The agama lizard'], note: ['Il hoche la tête comme pour dire amen.', 'He nods his head as if to say amen.'], v: 1.6, run: 3.5, h: 0.2, r: 0.1 },
 };
-const loader = new GLTFLoader(), tl = new THREE.TextureLoader(), cache = {};
+const loader = new GLTFLoader(), cache = {};
 function base(f) {
   return cache[f] || (cache[f] = loader.loadAsync(`assets/fauna/${f}.glb`).then(g => {
-    const map = tl.load(`assets/fauna/${f}.webp`), nm = tl.load(`assets/fauna/${f}_n.webp`); map.flipY = nm.flipY = false; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+    const map = texture(`assets/fauna/${f}.webp`, false), nm = texture(`assets/fauna/${f}_n.webp`, false); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
     const m = new THREE.MeshStandardMaterial({ map, normalMap: nm, roughness: 0.92 }); g.scene.traverse(o => { if (o.isMesh) { o.material = m; o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } }); return g.scene; }));
 }
 const _q = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);

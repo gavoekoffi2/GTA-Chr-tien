@@ -1,6 +1,6 @@
 // Villes réelles : le plan (rues, bâtiments, côte) vient d'OpenStreetMap © les contributeurs d'OpenStreetMap (ODbL).
 import * as THREE from 'three';
-import { souffle } from './reseau.js';
+import { souffle, rythme } from './reseau.js';
 import { S, L } from './state.js';
 import { facadeTex, shopTex, wallTex } from './facades.js';
 import { ptex, ground, wall, aged, wear, terre, piste, toit } from './surface.js';
@@ -10,7 +10,7 @@ import { Forest } from './nature.js';
 import { Detail } from './detail.js';
 import { Rue } from './rue.js';
 import { decorate } from './citylife.js';
-import { preloadLandmarks, placeLandmarks, clearZones } from './landmarks.js';
+import { preloadLandmarks, plansMonuments, placeLandmarks, clearZones } from './landmarks.js';
 import { Stade } from './stade.js';
 import { chercheEglise, batirEglise, batirContour } from './eglise.js';
 
@@ -81,7 +81,7 @@ function shade(hex, f) { const c = new THREE.Color(hex); c.multiplyScalar(f); re
 
 const SHOPS_FR = ['BOUTIQUE DIVINE GRÂCE', 'ALIMENTATION EL-SHADDAÏ', 'COIFFURE LA BÉNÉDICTION', 'PHARMACIE DE LA PAIX', 'CAFÉTÉRIA EBEN-EZER', 'QUINCAILLERIE DIEU DONNE', 'COUTURE EMMANUEL', 'TÉLÉPHONES SHALOM', 'BOULANGERIE LA MANNE', 'LIBRAIRIE LA BONNE SEMENCE', 'RESTAURANT CHEZ MAMAN', 'PRESSING LA COLOMBE'];
 const SHOPS_EN = ["GOD'S TIME PROVISIONS", 'BLESSED HANDS SALON', 'PEACE PHARMACY', 'EBENEZER CHOP BAR', 'GRACE FASHION HOUSE', 'SHALOM PHONES', 'MANNA BAKERY', 'GOOD SEED BOOKSHOP', 'FAVOUR ELECTRICALS', "MAMA'S KITCHEN", 'DOVE LAUNDRY', 'HOPE HARDWARE'];
-function fit(g, text, maxW, fs, weight = 'bold', font = 'Arial') { g.font = `${weight} ${fs}px ${font}`; while (g.measureText(text).width > maxW && fs > 8) { fs--; g.font = `${weight} ${fs}px ${font}`; } }
+function fit(g, text, maxW, fs, weight = 'bold', font = 'Arial') { g.font = `${weight} ${fs}px ${font}`; const w = g.measureText(text).width; if (w > maxW && fs > 8) { fs -= Math.max(0, Math.floor(fs - Math.max(8, fs * maxW / w)) - 1); g.font = `${weight} ${fs}px ${font}`; } while (g.measureText(text).width > maxW && fs > 8) { fs--; g.font = `${weight} ${fs}px ${font}`; } }
 export function signTexture(lines, { w = 512, h = 128, bg = '#124b8a', fg = '#fff', border = '#fff' } = {}) {
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d');
   g.fillStyle = bg; g.fillRect(0, 0, w, h); if (border) { g.strokeStyle = border; g.lineWidth = 6; g.strokeRect(6, 6, w - 12, h - 12); }
@@ -150,11 +150,14 @@ Bucket.prototype.strip = function (ax, az, bx, bz, w, y, k = 12, u0 = 0, u1 = 1)
 // pan de toit : ondulations dans le sens de la pente
 Bucket.prototype.slope = function (a, b, c, d, s = 2.4) { const e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...e) || 1, u = e.map(v => v / l), uv = p => { const q = [p[0] - a[0], p[1] - a[1], p[2] - a[2]], U = q[0] * u[0] + q[1] * u[1] + q[2] * u[2]; return [U / s, Math.sqrt(Math.max(0, q[0] ** 2 + q[1] ** 2 + q[2] ** 2 - U * U)) / s]; }; for (const T of d ? [[a, b, c], [a, c, d]] : [[a, b, c]]) { this.tri(T[0], T[1], T[2], s); const k = this.p.length / 3 - 3; for (let q = 0; q < 3; q++) { const w = uv([this.p[(k + q) * 3], this.p[(k + q) * 3 + 1], this.p[(k + q) * 3 + 2]]); this.u[(k + q) * 2] = w[0]; this.u[(k + q) * 2 + 1] = w[1]; } } };
 
+// plan de la ville : demandé en tout premier, la construction commence dès qu'il est là
+const plans = {}; export const plan = id => plans[id] || (plans[id] = fetch(`assets/cities/${id}.json`).then(r => r.json()));
+
 export class World {
-  static async create(scene, cityId, quality) {
-    const [data, models] = await Promise.all([fetch(`assets/cities/${cityId}.json`).then(r => r.json()), preloadLandmarks(cityId)]);
-    const w = new World(scene, cityId, quality, data, models), g = w.build(); let t = performance.now();
-    while (!g.next().done) if (performance.now() - t > 14) { await souffle(); t = performance.now(); } // la ville se construit par petits morceaux : l'écran répond toujours
+  static async create(scene, cityId, quality, modeles, suivi = () => {}) { // `modeles` : véhicules, plantes et mobilier, encore en téléchargement pendant que les rues et les maisons se construisent
+    const p = plan(cityId); delete plans[cityId]; const data = await p, monuments = preloadLandmarks(cityId);
+    const w = new World(scene, cityId, quality, data, plansMonuments(cityId)), g = w.build(); w.modeles = Promise.all([monuments, modeles]).then(([m]) => { w.models = m; }); w.modeles.catch(() => {}); let t = performance.now(), r;
+    while (!(r = g.next()).done) { const v = r.value; if (v && v.then) { await v; t = performance.now(); } else if (performance.now() - t > rythme.ms) { suivi(w.part || 0, w); await souffle(); t = performance.now(); } } // la ville se construit par petits morceaux : l'écran répond toujours
     return w;
   }
   constructor(scene, cityId, quality, data, models = []) {
@@ -296,16 +299,16 @@ export class World {
     else { for (const g of d.green) { const p = flt(g); try { this.bk('tex:grass').poly(p, 0.012, 2.6); this.greens.push(p); } catch (e) { /* polygone invalide */ } }
       for (const g of d.pitch) { const p = flt(g); try { this.bk('tex:grass').poly(p, 0.03, 2.6); this.greens.push(p); } catch (e) { /* ignore */ } } }
     this.fuelSpots = (d.fuel || []).map(f => { let dx = f[2] - f[0], dz = f[3] - f[1]; const l = Math.hypot(dx, dz); if (l > 0.5) { dx /= l; dz /= l; } else dx = dz = 0; return [f[0] + dx * 4, f[1] + dz * 4]; });
-    this.chantier = true; yield; this.stade = new Stade(this); yield;
+    this.chantier = true; this.part = 0.05; yield; this.stade = new Stade(this); yield;
     yield* this.buildRoads();
-    yield; this.egl = chercheEglise(this); yield; yield* this.buildBuildings();
+    this.part = 0.12; yield; this.egl = chercheEglise(this); yield; yield* this.buildBuildings(); this.part = 0.35; yield this.modeles; if (!this.egl && !this.models.some(m => m.def.replaces === 'church')) this.egl = chercheEglise(this);
     if (this.egl) (this.egl.contour ? batirContour(this, this.egl.contour, outset) : batirEglise(this, this.egl, outset)); else { const c = this.models.find(m => m.def.replaces === 'church').def, r = c.rot; this.parvis = { x: c.x + Math.sin(r) * 20, z: c.z + Math.cos(r) * 20, h: r, l: 15.4, y: 26 }; }
     yield; this.stade.pose();
     yield; this.setupPois();
     yield; yield* this.props();
-    yield; yield* decorate(this); if (this.afr) { yield; yield* lots(this); yield; this.ter = new Terrain(this); yield* this.ter.build(); yield; for (const P of this.ter.paths) for (let i = 1; i < P.length; i++) this.bk('tex:sentier', P[0][0], P[0][1]).strip(P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], 1.9, 0.022, 12, -1, 1); }
+    this.part = 0.5; yield; yield* decorate(this); this.part = 0.68; if (this.afr) { yield; yield* lots(this); this.part = 0.78; yield; this.ter = new Terrain(this); yield* this.ter.build(); yield; for (const P of this.ter.paths) for (let i = 1; i < P.length; i++) this.bk('tex:sentier', P[0][0], P[0][1]).strip(P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], 1.9, 0.022, 12, -1, 1); }
     for (const k in this.buckets) { yield; if (!this.buckets[k].i.length) continue; const m = this.buckets[k].mesh(this.mats[k.split('@')[0]]); if (/asphalt|mark|pave|laterite|sand|grass|water|ao:|wear:|concrete@/.test(k) && !k.startsWith('plaster')) m.castShadow = false; if (k === 'mark') m.renderOrder = 3; if (k === 'water') m.renderOrder = -1; if (k.startsWith('ao:')) m.renderOrder = 1; if (k.startsWith('wear:')) m.renderOrder = 2; if (!m.castShadow && /ao:|wear:/.test(k)) m.receiveShadow = k.startsWith('wear'); this.group.add(m); }
-    yield; yield* this.buildInstances(); yield;
+    this.part = 0.9; yield; yield* this.buildInstances(); yield;
     this.greenBox = this.greens.map(g => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < g.length; i += 2) { x0 = Math.min(x0, g[i]); x1 = Math.max(x1, g[i]); z0 = Math.min(z0, g[i + 1]); z1 = Math.max(z1, g[i + 1]); } return [x0, x1, z0, z1, g]; });
     this.forest = new Forest(this); yield; if (this.q !== 'low' || this.afr) this.detail = new Detail(this);
     yield; this.drawMap(); this.chantier = false;
@@ -397,11 +400,11 @@ export class World {
         const ins = Math.min(short / 2, long * 0.45), dx = (mb[0] - ma[0]) / dl, dz = (mb[1] - ma[1]) / dl, rh = Math.min(cfg.style ? 3.2 : 2.0, short * 0.28);
         const r0 = [ma[0] + dx * ins, h + rh, ma[1] + dz * ins], r1 = [mb[0] - dx * ins, h + rh, mb[1] - dz * ins], v = i => [q[i][0], h - 0.1, q[i][1]];
         const rb = cfg.style ? this.bk(cfg.style === 'brick' ? 'tex:rooftile' : 'metal:#5c6670', cx, cz) : this.bk('tin:' + tinCols[rng() * tinCols.length | 0], cx, cz);
-        rb.slope(v(0), v(1), r1, r0); rb.slope(v(2), v(3), r0, r1); rb.slope(v(1), v(2), r1); rb.slope(v(3), v(0), r0); this.ring(this.bk('flat:#6d5a48', cx, cz), eo, h - 0.28, h - 0.08, 0.05);
+        rb.slope(v(0), v(1), r1, r0); rb.slope(v(2), v(3), r0, r1); rb.slope(v(1), v(2), r1); rb.slope(v(3), v(0), r0); this.ring(this.bk('flat:#6d5a48', cx, cz), eo, h - 0.28, h - 0.08, 0.05, false, this.q === 'high');
       } else {
         const rb = low || kind === 3 ? this.bk('tin:' + tinCols[rng() * tinCols.length | 0], cx, cz) : this.bk('tex:toit', cx, cz);
         try { rb.poly(low || kind === 3 ? outset(p, 0.4) : p, h, low ? 2.4 : 3.4); } catch (e) { /* ignore */ }
-        if (low || kind === 3) this.ring(this.bk('flat:#6d5a48', cx, cz), outset(p, 0.42), h - 0.17, h + 0.02, 0.05); else if (this.q !== 'low') { const pc = style === 'glass' ? '#59646c' : style === 'block' ? '#a49d93' : color, rk = this.bk('plaster:' + pc, cx, cz); this.ring(rk, outset(p, 0.16), h - 0.12, h + 0.1, 0.16); this.ring(rk, p, h + 0.1, h + (lv >= 7 ? 1.1 : 0.7), 0.16, true); if (!cfg.style && lv < 6 && rng() < 0.3) for (let i = 0; i < n; i++) this.inst.rebar.push([p[i * 2] + (cx - p[i * 2]) * 0.03, h + 0.6, p[i * 2 + 1] + (cz - p[i * 2 + 1]) * 0.03]); }
+        if (low || kind === 3) this.ring(this.bk('flat:#6d5a48', cx, cz), outset(p, 0.42), h - 0.17, h + 0.02, 0.05, false, this.q === 'high'); else if (this.q !== 'low') { const pc = style === 'glass' ? '#59646c' : style === 'block' ? '#a49d93' : color, rk = this.bk('plaster:' + pc, cx, cz); this.ring(rk, outset(p, 0.16), h - 0.12, h + 0.1, 0.16); this.ring(rk, p, h + 0.1, h + (lv >= 7 ? 1.1 : 0.7), 0.16, true); if (!cfg.style && lv < 6 && rng() < 0.3) for (let i = 0; i < n; i++) this.inst.rebar.push([p[i * 2] + (cx - p[i * 2]) * 0.03, h + 0.6, p[i * 2 + 1] + (cz - p[i * 2 + 1]) * 0.03]); }
         if (!low && lv < 9 && ar > 60 && rng() < 0.5) this.inst.tank.push([cx, h, cz]);
       }
       this.addPoly(p); this.bInfo.push({ cx, cz, h, ar, kind, p });
@@ -409,7 +412,7 @@ export class World {
   }
 
   // bandeau continu autour d'un contour : face extérieure, dessus, face intérieure
-  ring(b, p, y0, y1, t, inner) { const n = p.length / 2, q = outset(p, -t); for (let i = 0; i < n; i++) { const j = (i + 1) % n, x1 = p[i * 2], z1 = p[i * 2 + 1], x2 = p[j * 2], z2 = p[j * 2 + 1], l = Math.hypot(x2 - x1, z2 - z1) / 3; b.quad([x2, y0, z2], [x1, y0, z1], [x1, y1, z1], [x2, y1, z2], 0, 0, l, (y1 - y0) / 3); b.up([x1, y1, z1], [x2, y1, z2], [q[j * 2], y1, q[j * 2 + 1]], [q[i * 2], y1, q[i * 2 + 1]], 3); if (inner) b.quad([q[i * 2], y0, q[i * 2 + 1]], [q[j * 2], y0, q[j * 2 + 1]], [q[j * 2], y1, q[j * 2 + 1]], [q[i * 2], y1, q[i * 2 + 1]], 0, 0, l, (y1 - y0) / 3); } }
+  ring(b, p, y0, y1, t, inner, fin = true) { const n = p.length / 2, q = outset(p, -t); for (let i = 0; i < n; i++) { const j = (i + 1) % n, x1 = p[i * 2], z1 = p[i * 2 + 1], x2 = p[j * 2], z2 = p[j * 2 + 1], l = Math.hypot(x2 - x1, z2 - z1) / 3; b.quad([x2, y0, z2], [x1, y0, z1], [x1, y1, z1], [x2, y1, z2], 0, 0, l, (y1 - y0) / 3); if (fin) b.up([x1, y1, z1], [x2, y1, z2], [q[j * 2], y1, q[j * 2 + 1]], [q[i * 2], y1, q[i * 2 + 1]], 3); if (inner) b.quad([q[i * 2], y0, q[i * 2 + 1]], [q[j * 2], y0, q[j * 2 + 1]], [q[j * 2], y1, q[j * 2 + 1]], [q[i * 2], y1, q[i * 2 + 1]], 0, 0, l, (y1 - y0) / 3); } }
   nearestBuilding(x, z, pred) { let best = null, bd = 1e9; for (const b of this.bInfo) { const d = (b.cx - x) ** 2 + (b.cz - z) ** 2; if (d < bd && (!pred || pred(b))) { bd = d; best = b; } } return best; }
 
   setupPois() {
@@ -569,13 +572,13 @@ export class World {
 
 
   // ---------- Requêtes ----------
-  shoreZ(x) { const s = this.shore; if (!s) return 1e9; let i = 0; while (i < s.length - 2 && s[i + 1][0] < x) i++; const a = s[i], b = s[i + 1], t = Math.max(0, Math.min(1, (x - a[0]) / ((b[0] - a[0]) || 1))); return a[1] + (b[1] - a[1]) * t; }
+  shoreZ(x) { const s = this.shore; if (!s) return 1e9; let i = 0, h = s.length - 2; while (i < h) { const m = (i + h) >> 1; if (s[m + 1][0] < x) i = m + 1; else h = m; } const a = s[i], b = s[i + 1], t = Math.max(0, Math.min(1, (x - a[0]) / ((b[0] - a[0]) || 1))); return a[1] + (b[1] - a[1]) * t; }
   groundY(x, z) { return this.shore ? profil(z - this.shoreZ(x)) : 0; }
   inside(x, z) { const l = this.polyGrid.get(key(x, z)); if (l) for (const p of l) if (pip(p, x, z)) return true; return false; }
-  segDist(x, z, r) { // distance minimale aux murs (bornée par r)
-    let best = r * r; const gx = Math.floor(x / CELL), gz = Math.floor(z / CELL);
-    for (let a = gx - 1; a <= gx + 1; a++) for (let b = gz - 1; b <= gz + 1; b++) { const l = this.segGrid.get(cle(a, b)); if (!l) continue;
-      for (const s of l) { const dx = s[2] - s[0], dz = s[3] - s[1], L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - s[0]) * dx + (z - s[1]) * dz) / L2)), ex = x - s[0] - dx * t, ez = z - s[1] - dz * t, d2 = ex * ex + ez * ez; if (d2 < best) best = d2; } }
+  segDist(x, z, r) { // distance minimale aux murs (bornée par r) ; on ne regarde que les cases à portée
+    let best = r * r; const gx = Math.floor(x / CELL), gz = Math.floor(z / CELL), a1 = Math.min(gx + 1, Math.floor((x + r) / CELL)), b0 = Math.max(gz - 1, Math.floor((z - r) / CELL)), b1 = Math.min(gz + 1, Math.floor((z + r) / CELL));
+    for (let a = Math.max(gx - 1, Math.floor((x - r) / CELL)); a <= a1; a++) for (let b = b0; b <= b1; b++) { const l = this.segGrid.get(cle(a, b)); if (!l) continue;
+      for (let k = 0; k < l.length; k++) { const s = l[k], sx = s[0], sz = s[1], dx = s[2] - sx, dz = s[3] - sz, L2 = dx * dx + dz * dz || 1; let t = ((x - sx) * dx + (z - sz) * dz) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = x - sx - dx * t, ez = z - sz - dz * t, d2 = ex * ex + ez * ez; if (d2 < best) best = d2; } }
     return Math.sqrt(best);
   }
   riverHit(x, z) { // renvoie le point de berge le plus proche si (x,z) est dans la rivière (hors pont)
@@ -603,7 +606,7 @@ export class World {
     const rh = this.riverHit(pos.x, pos.z); if (rh) { pos.x = rh.x; pos.z = rh.z; hit = true; }
     return hit;
   }
-  nodesNear(x, z, r) { const out = [], g = Math.ceil(r / 60), cx = Math.floor(x / 60), cz = Math.floor(z / 60); for (let a = cx - g; a <= cx + g; a++) for (let b = cz - g; b <= cz + g; b++) { const l = this.nodeGrid.get(cle(a, b)); if (l) for (const i of l) { const n = this.nodes[i]; if ((n.x - x) ** 2 + (n.z - z) ** 2 <= r * r) out.push(i); } } return out; }
+  nodesNear(x, z, r) { const out = [], a1 = Math.floor((x + r) / 60), b0 = Math.floor((z - r) / 60), b1 = Math.floor((z + r) / 60); for (let a = Math.floor((x - r) / 60); a <= a1; a++) for (let b = b0; b <= b1; b++) { const l = this.nodeGrid.get(cle(a, b)); if (l) for (const i of l) { const n = this.nodes[i]; if ((n.x - x) ** 2 + (n.z - z) ** 2 <= r * r) out.push(i); } } return out; }
   nearestNode(x, z, maxCls = 5) { for (let r = 60; r < 1500; r *= 2) { let best = -1, bd = 1e12; for (const i of this.nodesNear(x, z, r)) { const n = this.nodes[i]; if (!n.adj.some(e => e.cls <= maxCls)) continue; const d = (n.x - x) ** 2 + (n.z - z) ** 2; if (d < bd) { bd = d; best = i; } } if (best >= 0) return best; } return 0; }
   // nœud carrossable le plus proche dans le réseau principal
   nearestMain(x, z) { for (let r = 60; r < 3000; r *= 2) { let best = -1, bd = 1e12; for (const i of this.nodesNear(x, z, r)) { if (this.comp[i] !== this.mainComp) continue; const n = this.nodes[i], d = (n.x - x) ** 2 + (n.z - z) ** 2; if (d < bd) { bd = d; best = i; } } if (best >= 0) return best; } return this.nearestNode(x, z, 3); }
@@ -620,7 +623,14 @@ export class World {
     return oneway ? this.findPath(from, to, false) : null;
   }
   pathLength(path) { let l = 0; for (let i = 0; i < path.length - 1; i++) l += Math.hypot(this.nodes[path[i + 1]].x - this.nodes[path[i]].x, this.nodes[path[i + 1]].z - this.nodes[path[i]].z); return l; }
-  onRoad(x, z) { for (const i of this.nodesNear(x, z, 70)) { const n = this.nodes[i]; for (const e of n.adj) { const m = this.nodes[e.to], dx = m.x - n.x, dz = m.z - n.z, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - n.x) * dx + (z - n.z) * dz) / L2)); if (Math.hypot(x - n.x - dx * t, z - n.z - dz * t) < e.w / 2 + 1) return e; } } return null; }
+  // carte grossière des rues (cases de 4 m) : la plupart des points n'en touchent aucune, inutile de chercher plus loin
+  pres(x, z) {
+    let M = this.voies; if (!M) { const E = this.ext, C = 4, x0 = E.x0 - 200, z0 = E.z0 - 200, W = Math.ceil((E.x1 - E.x0 + 400) / C), H = Math.ceil((E.z1 - E.z0 + 400) / C), D = new Uint8Array(W * H); M = this.voies = { x0, z0, W, H, D };
+      this.nodes.forEach(n => { for (const e of n.adj) { const m = this.nodes[e.to], dx = m.x - n.x, dz = m.z - n.z, L2 = dx * dx + dz * dz || 1, R = e.w / 2 + 1 + C, R2 = R * R; const i1 = Math.min(W - 1, Math.floor((Math.max(n.x, m.x) + R - x0) / C)), j0 = Math.max(0, Math.floor((Math.min(n.z, m.z) - R - z0) / C)), j1 = Math.min(H - 1, Math.floor((Math.max(n.z, m.z) + R - z0) / C));
+        for (let i = Math.max(0, Math.floor((Math.min(n.x, m.x) - R - x0) / C)); i <= i1; i++) for (let j = j0; j <= j1; j++) { if (D[j * W + i]) continue; const px = x0 + (i + 0.5) * C, pz = z0 + (j + 0.5) * C, t = Math.max(0, Math.min(1, ((px - n.x) * dx + (pz - n.z) * dz) / L2)), ex = px - n.x - dx * t, ez = pz - n.z - dz * t; if (ex * ex + ez * ez <= R2) D[j * W + i] = 1; } } }); }
+    const i = Math.floor((x - M.x0) / 4), j = Math.floor((z - M.z0) / 4); return i < 0 || j < 0 || i >= M.W || j >= M.H || M.D[j * M.W + i] === 1;
+  }
+  onRoad(x, z) { if (!this.pres(x, z)) return null; for (const i of this.nodesNear(x, z, 70)) { const n = this.nodes[i]; for (const e of n.adj) { const m = this.nodes[e.to], dx = m.x - n.x, dz = m.z - n.z, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - n.x) * dx + (z - n.z) * dz) / L2)); if (Math.hypot(x - n.x - dx * t, z - n.z - dz * t) < e.w / 2 + 1) return e; } } return null; }
   streetAt(x, z) { let best = '', bd = 30; for (const i of this.nodesNear(x, z, 80)) { const n = this.nodes[i]; for (const e of n.adj) { if (!e.name) continue; const m = this.nodes[e.to], dx = m.x - n.x, dz = m.z - n.z, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - n.x) * dx + (z - n.z) * dz) / L2)), d = Math.hypot(x - n.x - dx * t, z - n.z - dz * t); if (d < bd) { bd = d; best = e.name; } } } return best; }
   // point libre le long d'une rue, près de (x,z)
   roadPoint(x, z, radius, rng = Math.random) {

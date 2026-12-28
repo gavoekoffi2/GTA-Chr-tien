@@ -1,11 +1,11 @@
 // Zion City — boucle principale.
 import * as THREE from 'three';
-import { souffle } from './reseau.js';
+import { souffle, rythme } from './reseau.js';
 import { S, L, load, save, reset } from './state.js';
 import { chargement } from './chargement.js';
 import { ui, T, esc } from './ui.js';
-import { World, CITIES, rng32 } from './world.js';
-import { createCharacter, setPersosHD, loadAnimations, CHARACTERS, applyOutfit, TOPS, BOTTOMS, waxCanvas } from './characters.js';
+import { World, CITIES, rng32, plan } from './world.js';
+import { createCharacter, precharge, setPersosHD, loadAnimations, CHARACTERS, applyOutfit, TOPS, BOTTOMS, waxCanvas } from './characters.js';
 import { Input, Player } from './player.js';
 import { Vehicle, Traffic } from './vehicles.js';
 import { loadPlants } from './plantes.js';
@@ -39,8 +39,10 @@ import { updateBubbles, clearBubbles } from './bubble.js';
 import { VUE } from './visage.js';
 import { Lighting } from './lighting.js';
 import { installShading } from './shading.js';
-import { setMatieresLegeres } from './surface.js';
+import { setMatieresLegeres, vtex } from './surface.js';
+import { preloadLandmarks } from './landmarks.js';
 import { fx, weather } from './fx.js';
+import { Chauffe } from './chauffe.js';
 import { pulse } from './pulse.js';
 import { installe } from './installe.js';
 import { qualiteAuto, plusLeger } from './appareil.js';
@@ -89,7 +91,7 @@ load(); const qualite = () => params.get('q') || (S.settings.quality !== 'auto' 
 let Q = 'high';
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.CustomToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
-G.renderer = renderer;
+G.renderer = renderer; renderer.debug.checkShaderErrors = params.has('debug'); // relire le journal de chaque matière bloque le téléphone
 const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.25, 1200);
 const light = G.sky = new Lighting(G, renderer, camera); light.onNight = setVehicleNight; fx.init(renderer, G.scene, camera, G); G.cam = camera; G.weather = weather; G.fx = fx;
 
@@ -114,7 +116,7 @@ const updateSky = (dt, force) => { light.update(dt, force); };
 
 // ---------- Ville ----------
 const progress = (p, text) => { $('loadbar').style.width = Math.round(p * 100) + '%'; if (text) $('loadtext').textContent = text; const v = $('menu-ville'); if (v) { v.firstChild.style.setProperty('--p', p); v.lastChild.textContent = L(['La ville se prépare…', 'The city is getting ready…']); } };
-async function enterCity(id, spawn) {
+async function enterCity(id, spawn, modeles, habitants) { // au démarrage : ce qui arrive encore du réseau pour la ville, puis pour ses habitants
   G.switching = true;
   clearBubbles(); for (const k of ['arbre', 'mer', 'fauna', 'mate', 'build']) if (G[k]) { G[k].dispose(); G[k] = null; } if (G.light) G.light.dispose();
   if (G.tour) G.tour.dispose(); if (G.route) G.route.dispose(); if (G.jobs) G.jobs.dispose(); if (G.act) G.act.dispose(); G.gps = null; G.gpsTarget = null;
@@ -122,31 +124,37 @@ async function enterCity(id, spawn) {
   if (G.player && G.player.vehicle) G.player.exit();
   for (const v of G.vehicles) v.dispose(); G.vehicles = []; for (const s of G.scrollItems) G.scene.remove(s.mesh); G.scrollItems = [];
   if (G.world) G.world.dispose();
+  chaud.format(fx.on ? fx.cible() : null);
   S.city = id; progress(0.35, L(CITIES[id].name) + '…'); setPlateStyle(id);
-  const world = G.world = await World.create(G.scene, id, Q); progress(0.7);
+  const world = G.world = await World.create(G.scene, id, Q, modeles, (p, w) => chauffeVille(w, p)); progress(0.7); await habitants;
   const sp = spawn === 'saved' && S.pos && S.pos.c === id ? S.pos : world.poi(spawn === 'station' ? 'station' : S.started ? 'home' : 'landmark');
   const f = world.freeNear(sp.x + (sp.c ? 0 : 5), sp.z + (sp.c ? 0 : 5), 0.8);
   if (!G.player) { G.player = new Player(G.scene, camera, world); G.input = new Input(canvas); } else G.player.world = world;
   if (!G.player.ch) await setCharacter(S.char);
   G.player.teleport(f.x, f.z, openHeading(world, f));
-  G.crowd = new Crowd(G.scene, world, Q); G.crowd.init(G.player.pos).catch(e => console.error(e)); progress(0.8); await souffle(); // les habitants arrivent pendant que le joueur découvre la ville
+  G.crowd = new Crowd(G.scene, world, Q); G.crowd.init(G.player.pos).catch(e => console.error(e)); progress(0.8); await pause(); // les habitants arrivent pendant que le joueur découvre la ville
   G.traffic = new Traffic(G.scene, world, Q, G.player.pos, camera); G.passants = new Passants(world, Q, camera); if (!weather.G) weather.init(G);
-  await souffle(); G.spawnOwn('moto'); G.spawnOwn('sedan');
-  placeScrolls(); await souffle();
+  await pause(); G.spawnOwn('moto'); G.spawnOwn('sedan');
+  placeScrolls(); await pause();
   if (!G.daily) { G.daily = new Daily(G); G.social = new Social(G); G.light = new Light(G); G.cinema = new Cinema(G); G.map = new BigMap(G); ui.onTalk = (who, open, txt) => G.cinema.speak(who, open, txt); } G.daily.setup(); G.light.setup();
-  G.build = new Build(G); G.mate = new Mate(G); G.eco = new Economy(G); await G.eco.setup(); G.build.setup(); progress(0.88); await souffle();
-  G.act = new Activities(G); G.act.setup(); await souffle();
+  G.build = new Build(G); G.mate = new Mate(G); G.eco = new Economy(G); await G.eco.setup(); G.build.setup(); progress(0.88); await pause();
+  G.act = new Activities(G); G.act.setup(); await pause();
   G.jobs = new Jobs(G); await G.jobs.setup(); G.route = new Route(G); G.tour = new Tournees(G);
-  G.missions = new Missions(G); G.social.setup(); G.missions.refresh().catch(e => console.error(e)); G.mate.setup().catch(e => console.error(e)); progress(0.94); await souffle();
+  G.missions = new Missions(G); G.social.setup(); G.missions.refresh().catch(e => console.error(e)); G.mate.setup().catch(e => console.error(e)); progress(0.94); await pause();
   G.fauna = new Fauna(G); G.fauna.setup().catch(e => console.error(e)); G.mer = new Mer(G); G.mer.setup().catch(e => console.error(e)); G.arbre = new Arbre(G); G.arbre.setup().catch(e => console.error(e));
   audio.ctxState.africa = !world.cfg.style;
   $('cityname').textContent = `${world.cityName()} · ${L(world.cfg.country)}`; updateSky(0, true); G.refreshHud();
   await prepare(); G.switching = false; progress(1);
 }
-// les matières se préparent avant la première image, sans bloquer l'écran
+// la carte graphique travaille pendant que la ville se construit ; ce qui n'est pas encore visible attend le début de la partie
+const chaud = new Chauffe(renderer, G.scene);
+let dit = 0; // l'avancement s'affiche quelques fois par seconde, pas à chaque morceau
+function chauffeVille(w, p) { const t = performance.now(); if (t - dit > 200) { dit = t; progress(0.35 + p * 0.35); } if (!G.scene.environment) { if (p < 0.12) return; updateSky(0, true); } for (const k in w.mats) chaud.matiere(w.mats[k]); const C = w.group.children; for (let i = w.chaud || 0; i < C.length; i++) C[i].traverseVisible(o => chaud.objet(o)); w.chaud = C.length; chaud.reprend(); chaud.pas(); }
+async function pause() { chaud.pas(12); await souffle(); }
 async function prepare() {
-  const old = renderer.getRenderTarget(), rt = fx.on ? fx.cible() : null; let p; renderer.setRenderTarget(rt); try { p = renderer.compileAsync(G.scene, camera); } finally { renderer.setRenderTarget(old); }
-  await Promise.race([p.catch(() => {}), new Promise(ok => setTimeout(ok, 6000))]);
+  G.scene.traverseVisible(o => chaud.objet(o)); chaud.reprend(); const fin = performance.now() + 6000; let t = performance.now();
+  while (performance.now() < fin && (chaud.pas() || chaud.cours)) if (chaud.cours && !chaud.file.length) { await new Promise(ok => setTimeout(ok, 5)); t = performance.now(); } else if (performance.now() - t > rythme.ms) { await souffle(); t = performance.now(); }
+  setTimeout(() => { const w = G.world; G.scene.traverse(o => chaud.objet(o)); chaud.reprend(); (function suite() { if (G.world !== w || G.switching || !(chaud.image() || chaud.compile())) return; setTimeout(suite, 120); })(); }, 4000);
 }
 // regarde du côté le plus dégagé, avec de la place derrière pour la caméra
 function openHeading(w, p) { let best = 0, bs = -1; const run = (a, m) => { let d = 0.8; while (d < m && w.free(p.x + Math.sin(a) * d, p.z + Math.cos(a) * d, 0.3)) d += 0.8; return Math.min(d, m); }; for (let i = 0; i < 24; i++) { const a = i / 24 * 6.283, s = run(a, 60) + run(a + Math.PI, 5) * 6; if (s > bs) { bs = s; best = a; } } return best; }
@@ -176,6 +184,7 @@ function chooseMode() {
   return new Promise(res => box.querySelectorAll('button').forEach(b => b.onclick = () => { S.mode = b.dataset.m; ui.closeModal(); save(); res(); }));
 }
 const playable = Object.keys(CHARACTERS).filter(k => CHARACTERS[k].playable);
+let modeVu = false; // déjà choisi pendant que la ville se préparait
 function openCharsel(first) {
   G.state = 'charsel'; ui.show('hud', false); ui.show('charsel'); let busy = false; if (G.player.vehicle) G.player.exit();
   const name = () => { $('cs-name').innerHTML = `${NAMES[S.char]}<small>${playable.indexOf(S.char) + 1} / ${playable.length} · 🪙 ${fmt(S.money)}</small>`; };
@@ -189,7 +198,7 @@ function openCharsel(first) {
   $('cs-prev').onclick = () => step(-1); $('cs-next').onclick = () => step(1); $('cs-input').value = S.name; draw();
   G.player.yaw = G.player.heading; G.player.pitch = 0.08; G.player.dist = 3.4; G.player.first = true;
   $('cs-ok').onclick = async () => { if (busy) return; S.name = $('cs-input').value.trim().slice(0, 16) || NAMES[S.char]; ui.show('charsel', false); G.player.yaw = G.player.heading + Math.PI; G.player.pitch = 0.22; G.player.dist = 4.6;
-    if (first) { S.started = true; save(); await chooseMode(); G.faceGoal = true; } save(); startPlay(); if (first) { await G.cinema.intro(); ui.toast(x('start'), true, 9000); } };
+    if (first) { S.started = true; save(); if (!modeVu) await chooseMode(); modeVu = false; G.faceGoal = true; } save(); startPlay(); if (first) { await G.cinema.intro(); ui.toast(x('start'), true, 9000); } };
 }
 function pauseGame() {
   if (G.paused || G.state !== 'play' || ui.busy) return; G.paused = true; audio.pause(); ui.setPrompt(null);
@@ -429,19 +438,24 @@ async function boot() {
   requestAnimationFrame(frame); boutons();
   if (!recu) { const v = document.createElement('p'); v.id = 'menu-ville'; v.innerHTML = `<i></i><span></span>`; $('menu').append(v); document.body.classList.add('attente'); showMenu(); pulse.init(G); installe.init(); }
   try {
-    progress(0.06); setVehicleQuality(Q); const T0 = ['moto', 'scooter', 'trike', 'sedan', 'hatch', 'suv', 'pickup', 'minibus', 'ambulance', 'bus', 'truck']; let nl = 0; const step = p => p.then(v => { progress(0.06 + 0.26 * ++nl / (T0.length + 4)); return v; });
-    await Promise.all([step(loadPlants()), step(loadRue()), step(loadAnimations()), step(foule.load(G.scene, Q)), ...T0.map(t => step(loadVehicles([t])))]);
-    await enterCity(recu ? recu.c : CITIES[S.city] ? S.city : 'lome', 'saved');
+    progress(0.06); setVehicleQuality(Q); const T0 = ['moto', 'scooter', 'trike', 'sedan', 'hatch', 'suv', 'pickup', 'minibus', 'ambulance', 'bus', 'truck']; let nl = 0; const step = p => p.then(v => { nl++; if (!G.world) progress(0.06 + 0.26 * nl / (T0.length + 4)); return v; });
+    // l'ordre compte : le plan de la ville d'abord, puis ce qui la construit, puis le joueur, enfin la circulation et les passants
+    const id = recu ? recu.c : CITIES[S.city] ? S.city : 'lome', modeles = plan(id).then(() => Promise.all([step(loadRue()), step(loadPlants()), preloadLandmarks(id, true)]));
+    const habitants = modeles.then(() => { precharge(S.char); for (const f of ['palme', 'leaf_neem', 'leaf_flame', 'leaf_mango']) vtex(f); return Promise.all([step(loadAnimations()), ...T0.map(t => step(loadVehicles([t]))), step(foule.load(G.scene, Q))]); });
+    modeles.catch(() => {}); habitants.catch(() => {}); // une panne est signalée par la construction de la ville, qui attend ces fichiers
+    await enterCity(id, 'saved', modeles, habitants);
   } catch (e) { console.error(e); ui.show('menu', false); document.body.classList.remove('attente'); window.panne(); return; }
   ui.show('loading', false); if (recu) { showMenu(); pulse.init(G); installe.init(); } else { document.body.classList.remove('attente'); $('menu-ville').remove(); } G.prete = true; pret(); richVehicles();
-  window.READY = true;
+  rythme.ms = 50; window.READY = true;
 }
 // le menu répond dès la première seconde ; la ville finit de se construire derrière
 let pret, menuPris = false; const villePrete = new Promise(ok => { pret = ok; });
-async function attendre() { if (G.prete) return; ui.show('menu', false); document.body.classList.remove('attente'); await villePrete; }
+// nouveau joueur : il choisit sa façon de jouer et lit les commandes pendant que la ville finit de se construire
+async function patiente() { if (G.prete || S.started || defi.recu) return; ui.show('menu', false); document.body.classList.remove('attente'); await chooseMode(); modeVu = true; }
+async function attendre() { if (G.prete) return; rythme.ms = 50; ui.show('menu', false); document.body.classList.remove('attente'); await villePrete; }
 function boutons() {
   const seul = f => async () => { if (menuPris) return; menuPris = true; try { await f(); } finally { menuPris = false; } };
-  $('btn-continue').onclick = seul(async () => { audio.unlock(); audio.sfx('tap'); await pulse.consent(); await attendre(); ui.show('menu', false); await reprendre(); });
+  $('btn-continue').onclick = seul(async () => { audio.unlock(); audio.sfx('tap'); await pulse.consent(); await patiente(); await attendre(); ui.show('menu', false); await reprendre(); });
   $('btn-new').onclick = seul(async () => { const r = await ui.modal(`<p>${x('confirmNew')}</p>`, [x('no'), x('yes')]); if (r === 1) { await pulse.consent(); await attendre(); reset(); S.started = false; ui.show('menu', false); ui.show('loading'); if (G.player.vehicle) G.player.exit(); G.player.ch.dispose(); G.player.ch = null; await enterCity('lome', 'new'); ui.show('loading', false); openCharsel(true); } });
   $('btn-lang').onclick = () => { S.lang = S.lang === 'fr' ? 'en' : 'fr'; save(); showMenu(); };
   $('minimap').onclick = () => { if (G.state === 'play' && !ui.busy) G.map.open(); }; $('cineskip').onclick = () => G.cinema.skip();

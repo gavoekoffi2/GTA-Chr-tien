@@ -23,8 +23,12 @@ export const MODELS = {
 
 export function clearZones(cityId) { return (MODELS[cityId] || []).flatMap(m => m.clear || []); }
 
-export function preloadLandmarks(cityId) {
-  const list = MODELS[cityId] || [];
+export const plansMonuments = cityId => (MODELS[cityId] || []).map(def => ({ def }));
+const recus = {}; // demandés dès le démarrage, repris par la construction de la ville
+export function preloadLandmarks(cityId, garde) {
+  if (recus[cityId]) { const p = recus[cityId]; delete recus[cityId]; return p; } const p = telecharge(MODELS[cityId] || []); if (garde) recus[cityId] = p; return p;
+}
+function telecharge(list) {
   return Promise.all(list.map(m => loader.loadAsync(m.url.replace('assets/', 'assets/leger/')).then(g => ({ def: m, scene: g.scene })).catch(e => { console.warn('monument non chargé', m.url, e); return null; }))).then(a => a.filter(Boolean));
 }
 

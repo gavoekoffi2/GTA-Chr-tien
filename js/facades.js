@@ -7,12 +7,11 @@ function mk(w, h) { const c = document.createElement('canvas'); c.width = w; c.h
 function tex(cv, srgb = true, rs = THREE.RepeatWrapping, rt = THREE.RepeatWrapping) { const t = new THREE.CanvasTexture(cv); t.wrapS = rs; t.wrapT = rt; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; }
 // relief → normal map
 function normalMap(hc, strength = 2) {
-  const w = hc.width, h = hc.height, src = hc.getContext('2d').getImageData(0, 0, w, h).data, [oc, og] = mk(w, h), out = og.createImageData(w, h), d = out.data;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const l = src[(y * w + (x + w - 1) % w) * 4], r = src[(y * w + (x + 1) % w) * 4], u = src[(((y + h - 1) % h) * w + x) * 4], dn = src[(((y + 1) % h) * w + x) * 4];
-    let nx = (l - r) / 255 * strength, ny = (dn - u) / 255 * strength; const il = 1 / Math.sqrt(nx * nx + ny * ny + 1), i = (y * w + x) * 4;
-    d[i] = (nx * il * 0.5 + 0.5) * 255; d[i + 1] = (ny * il * 0.5 + 0.5) * 255; d[i + 2] = (il * 0.5 + 0.5) * 255; d[i + 3] = 255;
-  }
+  const w = hc.width, h = hc.height, src = new Uint32Array(hc.getContext('2d').getImageData(0, 0, w, h).data.buffer), [oc, og] = mk(w, h), out = og.createImageData(w, h), d = new Uint32Array(out.data.buffer), k = strength / 255, PLAT = 0xffff8080; // surface plane : la même valeur presque partout
+  for (let y = 0; y < h; y++) { const yh = (y ? y - 1 : h - 1) * w, yb = (y < h - 1 ? y + 1 : 0) * w, y0 = y * w; for (let x = 0; x < w; x++) {
+    const l = src[y0 + (x ? x - 1 : w - 1)] & 255, r = src[y0 + (x < w - 1 ? x + 1 : 0)] & 255, u = src[yh + x] & 255, dn = src[yb + x] & 255; if (l === r && u === dn) { d[y0 + x] = PLAT; continue; }
+    const nx = (l - r) * k, ny = (dn - u) * k, il = 127.5 / Math.sqrt(nx * nx + ny * ny + 1); d[y0 + x] = (0xff000000 | (il + 128) << 16 | (ny * il + 128) << 8 | (nx * il + 128)) >>> 0;
+  } }
   og.putImageData(out, 0, 0); return tex(oc, false);
 }
 const GREY = v => `rgb(${v},${v},${v})`;

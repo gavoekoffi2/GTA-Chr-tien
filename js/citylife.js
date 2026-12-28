@@ -22,8 +22,8 @@ const pip = (p, x, z) => { let c = false; for (let i = 0, j = p.length - 2; i < 
 export function* decorate(w) {
   const rng = w.rng, q = w.q, K = q === 'low' ? 0.35 : q === 'medium' ? 0.65 : 1, afr = !w.cfg.style;
   // réservation de l'espace pour éviter les objets superposés
-  const grid = new Map(), ck = (x, z) => Math.floor(x / 6) + ',' + Math.floor(z / 6);
-  const taken = (x, z, r) => { const gx = Math.floor(x / 6), gz = Math.floor(z / 6); for (let a = gx - 1; a <= gx + 1; a++) for (let b = gz - 1; b <= gz + 1; b++) { const l = grid.get(a + ',' + b); if (l) for (const c of l) if ((c[0] - x) ** 2 + (c[1] - z) ** 2 < (c[2] + r) ** 2) return true; } return false; };
+  const grid = new Map(), cl = (a, b) => a * 65536 + b, ck = (x, z) => cl(Math.floor(x / 6), Math.floor(z / 6));
+  const taken = (x, z, r) => { const gx = Math.floor(x / 6), gz = Math.floor(z / 6); for (let a = gx - 1; a <= gx + 1; a++) for (let b = gz - 1; b <= gz + 1; b++) { const l = grid.get(cl(a, b)); if (l) for (const c of l) if ((c[0] - x) ** 2 + (c[1] - z) ** 2 < (c[2] + r) ** 2) return true; } return false; };
   const mark = (x, z, r) => { const k = ck(x, z); if (!grid.has(k)) grid.set(k, []); grid.get(k).push([x, z, r]); };
   const claim = (x, z, r) => { if (taken(x, z, r)) return false; mark(x, z, r); return true; };
   w.claim = claim;
