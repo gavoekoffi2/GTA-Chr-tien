@@ -3,7 +3,7 @@
 import { S, L } from './state.js';
 import { ui, esc } from './ui.js';
 
-const SUIVI = window.ZION_SUIVI ?? (location.hostname === 'gavoekoffi2.github.io' ? 'https://zion-city.srv1305401.hstgr.cloud' : ''); // adresse du service (dossier suivi/)
+const SUIVI = window.ZION_SUIVI ?? (['zion-city.netlify.app', 'gavoekoffi2.github.io'].includes(location.hostname) ? 'https://zion-city.srv1305401.hstgr.cloud' : ''); // adresse du service (dossier suivi/)
 const KEY = 'zion-suivi', QUEUE = 'zion-suivi-file', $ = id => document.getElementById(id);
 const uid = () => { const b = crypto.getRandomValues(new Uint8Array(12)); return Array.from(b, v => v.toString(16).padStart(2, '0')).join(''); };
 const get = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } }, put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* sans stockage */ } };

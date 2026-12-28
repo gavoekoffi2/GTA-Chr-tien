@@ -13,7 +13,7 @@ services:
     cpus: 0.5
     environment:
       ADMIN_PASS: ${ADMIN_PASS}
-      ORIGINS: https://gavoekoffi2.github.io
+      ORIGINS: https://zion-city.netlify.app,https://gavoekoffi2.github.io
       DATA: /data
       PORT: "8080"
       NODE_OPTIONS: --disable-warning=ExperimentalWarning
